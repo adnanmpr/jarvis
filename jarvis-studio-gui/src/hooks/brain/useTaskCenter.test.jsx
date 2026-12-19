@@ -15,8 +15,14 @@ vi.mock("../../brain/workflow", () => ({
   subscribeWorkflows: () => () => {},
 }));
 const decisionStatus = vi.hoisted(() => vi.fn(async () => ({ state: "open" })));
+const decisionEdit = vi.hoisted(() =>
+  vi.fn(async (_id, text) => ({ ok: true, summary: "", decision: { payload: { text } } })),
+);
 vi.mock("../../brain/platform", () => ({
-  androidPlatform: { phone: {}, direct: { decisions: { status: decisionStatus } } },
+  androidPlatform: {
+    phone: {},
+    direct: { decisions: { status: decisionStatus, edit: decisionEdit } },
+  },
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("../../brain/tools/httpClient", () => ({ inTauri: () => false }));
@@ -113,5 +119,99 @@ describe("the approval prompt", () => {
     });
     expect(asked.decision).toBe("elsewhere");
     expect(center.phoneApproval).toBeNull();
+  });
+});
+
+describe("Edit on a message's card", () => {
+  it("is offered only where a native row holds the words, and changes them there", async () => {
+    await ask();
+    expect(center.phoneApproval.editable).toBe(false);
+    await act(async () => center.resolvePhoneApproval("deny"));
+
+    decisionStatus.mockResolvedValue({ state: "open" });
+    const asked = {};
+    await act(async () => {
+      center
+        .authorizePhoneAction({ ...REQUEST, decisionId: "d2" })
+        .then((d) => (asked.decision = d));
+    });
+    expect(center.phoneApproval.editable).toBe(true);
+    let res;
+    await act(async () => {
+      res = await center.editPhoneApproval("hi, running late");
+    });
+    expect(res.ok).toBe(true);
+    expect(decisionEdit).toHaveBeenCalledWith("d2", "hi, running late");
+    expect(center.phoneApproval.text).toBe("hi, running late");
+    // Editing sends nothing: the card still waits for Send.
+    expect(asked.decision).toBeUndefined();
+    await act(async () => center.resolvePhoneApproval("allow"));
+    expect(asked.decision).toBe("allow");
+  });
+
+  it("shows words changed on the notification", async () => {
+    decisionStatus.mockResolvedValue({ state: "open", payload: { text: "edited there" } });
+    await act(async () => {
+      center.authorizePhoneAction({ ...REQUEST, decisionId: "d3" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    expect(center.phoneApproval.text).toBe("edited there");
+    await act(async () => center.resolvePhoneApproval("deny"));
+    decisionStatus.mockResolvedValue({ state: "open" });
+  });
+});
+
+describe("the which-one prompt (“Which Priya?”)", () => {
+  const CHOICE = {
+    question: "Which Priya?",
+    options: ["Priya Shah", "Priya Mehta"],
+    detail: "Message: “hi”",
+  };
+  async function choose(request = CHOICE) {
+    const asked = {};
+    await act(async () => {
+      center.askPhoneChoice(request).then((a) => (asked.answer = a));
+    });
+    return asked;
+  }
+
+  it("takes the person picked, by position, and anything else as a cancel", async () => {
+    const picked = await choose();
+    expect(center.phoneChoice).toEqual(CHOICE);
+    await act(async () => center.resolvePhoneChoice(1));
+    expect(picked.answer).toEqual({ pick: 1 });
+    expect(center.phoneChoice).toBeNull();
+
+    const cancelled = await choose();
+    await act(async () => center.resolvePhoneChoice("cancel"));
+    expect(cancelled.answer).toBe("cancel");
+  });
+
+  it("comes back unanswered after 90 s, never a guess", async () => {
+    const asked = await choose();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_500);
+    });
+    expect(asked.answer).toBe("unanswered");
+    expect(center.phoneChoice).toBeNull();
+  });
+
+  it("closes once its notification is answered first", async () => {
+    decisionStatus.mockResolvedValue({ state: "open" });
+    const asked = await choose({ ...CHOICE, decisionId: "q1" });
+    decisionStatus.mockResolvedValue({ state: "answered", choice: "Priya Shah" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(decisionStatus).toHaveBeenCalledWith("q1");
+    expect(asked.answer).toBe("elsewhere");
+  });
+
+  it("isn't shown over an open approval", async () => {
+    await ask();
+    const asked = await choose();
+    expect(asked.answer).toBe("unanswered");
   });
 });

@@ -62,6 +62,7 @@ pub fn call(op: &str, args: Value) -> Result<Value, CoreError> {
     };
     let answer = match domain {
         "core" => meta(name, args),
+        "background" => background::dispatch(name, args),
         "policy" => policy::dispatch(name, args),
         "routing" => routing::dispatch(name, args),
         "language" => language::dispatch(name, args),
@@ -70,10 +71,12 @@ pub fn call(op: &str, args: Value) -> Result<Value, CoreError> {
         "content" => content::dispatch(name, args),
         "providers" => providers::dispatch(name, args),
         "info" => info::dispatch(name, args),
+        "remote" => remote::dispatch(name, args),
         "schedule" => schedule::dispatch(name, args),
         "hud" => hud::dispatch(name, args),
         "pet" => pet::dispatch(name, args),
         "setup" => setup::dispatch(name, args),
+        "voice" => voice::dispatch(name, args),
         _ => return unknown(op),
     };
     // Domains report a miss by their local name; report the full one.
@@ -84,7 +87,8 @@ pub fn call(op: &str, args: Value) -> Result<Value, CoreError> {
 }
 
 use crate::{
-    content, hud, info, language, memory, pet, policy, providers, routing, schedule, setup, tools,
+    background, content, hud, info, language, memory, pet, policy, providers, remote, routing,
+    schedule, setup, tools, voice,
 };
 
 /// Operations about the core itself.

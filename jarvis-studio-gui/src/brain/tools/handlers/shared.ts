@@ -12,7 +12,12 @@ import type { BrainConfig } from "../../config";
 import type { Platform } from "../../platform";
 import type { MemoryStore } from "../../memory/store";
 import type { LocationService } from "../location";
-import type { PhoneApprovalDecision, PhonePolicyRequest } from "../../operator/controller";
+import type {
+  PhoneApprovalDecision,
+  PhoneChoiceAnswer,
+  PhoneChoiceRequest,
+  PhonePolicyRequest,
+} from "../../operator/controller";
 import type { HttpToolCtx } from "../http";
 import type { TvShell } from "../../remote/tv";
 import type { AgentResult } from "../../results";
@@ -71,9 +76,24 @@ export interface DispatchDeps {
     /** The link is open and authorized now (RemotePC.isOnline). While it isn't, no PC
      *  task is offered and a picked PC agent works on the phone (agents.ts pcState). */
     online?(): boolean;
+    /** The PC's read-only tools (remote/pcTools.ts PcToolsClient): `available` is empty
+     *  until the user turns them on and a signed listing verifies. */
+    tools?: {
+      available(): readonly import("../../remote/pcTools").PcTool[];
+      list(): Promise<ToolResult>;
+      call(tool: string, argsText: string): Promise<ToolResult>;
+    } | null;
+    /** Phone and PC as one (remote/deviceLink.ts DeviceLinkClient, devices-v1): hand-offs
+     *  and files over this link, and the PC's presence. */
+    devices?: import("../../remote/deviceLink").DeviceLinkClient | null;
   } | null;
   /** The user's TV (network ADB, remote/tv.ts), or null when none is set up. */
   tv?: TvShell | null;
+  /** The Cast device the user picked (remote/cast.ts), or null when none is. */
+  castTv?: import("../../remote/cast").CastTv | null;
+  /** The user's MCP servers (remote/mcp.ts McpClient); `palette` is empty until one is
+   *  added and turned on. */
+  mcp?: import("../../remote/mcp").McpDeps | null;
   /** Optional activity feed sink. Receives agent_* shaped events. */
   onAgentEvent?: (ev: { event: string; data?: Record<string, unknown> }) => void;
   /** JARVIS driving its OWN HUD: a `control_interface` action → the React layer
@@ -95,6 +115,10 @@ export interface DispatchDeps {
    *  hook such tasks are refused. R3 (payments, credentials, deletion, security)
    *  is never pre-approved — the native operator suspends at that step instead. */
   authorizePhoneAction?: (request: PhonePolicyRequest) => Promise<PhoneApprovalDecision>;
+  /** Asks "which Priya?" when a name matches several people (comms.ts): a card with one
+   *  button per person. Without it the lookup's "ambiguous" goes back to the model, which
+   *  asks in chat. */
+  askPhoneChoice?: (request: PhoneChoiceRequest) => Promise<PhoneChoiceAnswer>;
   /** Fires after EVERY dispatched action, whoever called it.
    *
    *  dispatch() has two callers — the HUD's own action buttons and the brain's tool
@@ -106,6 +130,9 @@ export interface DispatchDeps {
   /** A turn limited to these tools (a command from the paired PC: FROM_PC_TOOLS). The
    *  turn loop refuses any other call, advertised or not, before it is dispatched. */
   onlyTools?: ReadonlySet<string>;
+  /** Set by dispatch() for `device_plan` alone: one step of the plan, run through this same
+   *  chokepoint (availability, activity, its own approval), never around it. */
+  dispatchStep?: (spec: ActionSpec, step: number) => Promise<ToolResult>;
 }
 
 /** One tool's execution, given its spec and the dispatcher's deps. */

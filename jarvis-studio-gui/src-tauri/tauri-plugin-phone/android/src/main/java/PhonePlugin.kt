@@ -104,6 +104,12 @@ internal class CompanionConfigArgs {
 }
 
 @InvokeArg
+internal class BackgroundConfigArgs {
+    var answerClosed: Boolean = false
+    var whatsappMode: String = "always"
+    var pcOnline: Boolean = false
+}
+
 internal class WhatsAppConfigArgs {
     var enabled: Boolean = false
     var allowed: String = ""
@@ -118,6 +124,29 @@ internal class WhatsAppPollArgs {
 internal class WhatsAppReplyArgs {
     var seq: Int = 0
     var text: String = ""
+}
+
+/** A hand-off from the paired PC to show (DeviceLink.handoff, devices-v1). */
+@InvokeArg
+internal class DeviceHandoffArgs {
+    var handoffId: String = ""
+    var kind: String = ""
+    var title: String = ""
+    var url: String = ""
+    var text: String = ""
+}
+
+/** One step of a file arriving from the paired PC (DeviceLink.file, devices-v1). */
+@InvokeArg
+internal class DeviceFileArgs {
+    var op: String = ""
+    var transferId: String = ""
+    var offset: Long = 0
+    var data: String = ""
+    var filename: String = ""
+    var mediaType: String = ""
+    var sha256: String = ""
+    var size: Long = 0
 }
 
 @InvokeArg
@@ -165,6 +194,18 @@ internal class SystemSettingsArgs {
 @InvokeArg
 internal class HealthExportArgs {
     var diagnosticsJson: String = ""
+}
+
+@InvokeArg
+internal class AlarmClashConfigArgs {
+    /** "get" reads the switch; "on"/"off" sets it (AlarmClash.kt). */
+    var action: String = "get"
+}
+
+@InvokeArg
+internal class SelfTestNightlyArgs {
+    /** "get" reads the switch and the kept nights; "on"/"off" sets it (SelfTestNight.kt). */
+    var action: String = "get"
 }
 
 @InvokeArg
@@ -292,6 +333,38 @@ internal class TvShellArgs {
     var command: String = ""
 }
 
+// Google Cast (CastClient.kt): find devices, play a link, read / pause / stop it.
+@InvokeArg
+internal class CastDiscoverArgs {
+    var timeoutMs: Int = 4000
+}
+
+@InvokeArg
+internal class CastTargetArgs {
+    var host: String = ""
+    var port: Int = 8009
+}
+
+@InvokeArg
+internal class CastPlayArgs {
+    var host: String = ""
+    var port: Int = 8009
+    var receiver: String = ""
+    var url: String = ""
+    var contentType: String = ""
+    var videoId: String = ""
+    var title: String = ""
+    var startS: Int = 0
+    var kind: String = ""
+}
+
+@InvokeArg
+internal class CastMediaArgs {
+    var host: String = ""
+    var port: Int = 8009
+    var action: String = ""
+}
+
 @InvokeArg
 internal class ArrivalSyncArgs {
     var namesJson: String = "[]"
@@ -332,7 +405,7 @@ internal class IntentFiresArgs {
 
 @InvokeArg
 internal class DecisionOpenArgs {
-    /** "message" or "call". */
+    /** "message", "call" or "question" (which contact: "Which Priya?"). */
     var kind: String = ""
     var title: String = ""
     var body: String = ""
@@ -343,14 +416,23 @@ internal class DecisionOpenArgs {
 @InvokeArg
 internal class DecisionIdArgs {
     var id: String = ""
-    /** decision_answer: "send" or "cancel". */
+    /** decision_answer: "send" or "cancel"; a question's "pick:N", "cancel" or "park". */
     var answer: String = ""
 }
 
 @InvokeArg
+internal class DecisionEditArgs {
+    var id: String = ""
+    /** The new words for an open message (Edit). */
+    var text: String = ""
+}
+
+@InvokeArg
 internal class EventLogConfigArgs {
-    /** "get" reads the switch; "on"/"off" sets it (off also forgets what it kept). */
+    /** "get" reads the switches; "on"/"off" sets one (off also forgets what it kept). */
     var action: String = "get"
+    /** Which switch: "notifications", "calls", "calendar", "arrivals" or "screen". */
+    var source: String = "notifications"
 }
 
 @InvokeArg
@@ -359,6 +441,31 @@ internal class EventLogQueryArgs {
     var app: String = ""
     var from: String = ""
     var limit: Int = 60
+    /** A comma list of sources to read ("calls,calendar"); "" = every source. */
+    var sources: String = ""
+}
+
+@InvokeArg
+internal class EventLogForgetArgs {
+    var app: String = ""
+    var person: String = ""
+    var about: String = ""
+    var source: String = ""
+    /** The last this many hours; 0 = everything the log holds. */
+    var hours: Int = 0
+    /** Required to forget with nothing named: never a wipe by accident. */
+    var all: Boolean = false
+}
+
+@InvokeArg
+internal class MissionSaveArgs {
+    /** The mission as the core built it (schedule.mission_check); checked again here. */
+    var missionJson: String = ""
+}
+
+@InvokeArg
+internal class MissionIdArgs {
+    var id: String = ""
 }
 
 @InvokeArg
@@ -647,6 +754,8 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private val deviceIdentity by lazy { DeviceIdentityManager(activity.applicationContext) }
     private val secureSecrets by lazy { SecureSecretStore(activity.applicationContext) }
     private val tvAdb by lazy { TvAdb(activity.applicationContext) }
+    private val castClient by lazy { CastClient() }
+    private val castDiscovery by lazy { CastDiscovery(activity.applicationContext) }
 
     override fun load(webView: WebView) {
         super.load(webView)
@@ -655,6 +764,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         createReminderChannel()
         requestNotificationPermission()
         AutonomyRecoveryWorker.enqueue(activity)
+        AlarmClash.arm(activity.applicationContext) // the chief of staff's evening look
         MediaSaves.watch(activity.applicationContext)
         TelegramBot.ensure(activity)
         // ~3s of loadLabel calls, paid now in the background instead of by the first task.
@@ -891,6 +1001,27 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().apply { put("speaking", speaking) })
     }
 
+    /** Where JARVIS's voice goes (AudioRoute.kt, AudioRouteWatch): polled by JS while hands-free with
+     *  earbuds is on; `seq` grows when the route changes. Each device: kind and short name. */
+    @Command
+    fun pollAudioRoute(invoke: Invoke) {
+        try {
+            val (seq, route) = AudioRouteWatch.poll(activity.applicationContext)
+            fun device(d: AudioRoute.Device) = JSObject().apply {
+                put("type", d.type)
+                put("name", d.name)
+            }
+            invoke.resolve(JSObject().apply {
+                put("seq", seq)
+                put("output", device(route.output))
+                put("input", device(route.input))
+                put("carMode", route.carMode)
+            })
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "Couldn't read the audio route.")
+        }
+    }
+
     @Command
     fun startGestureRecognition(invoke: Invoke) {
         val options = invoke.parseArgs(GestureStartArgs::class.java)
@@ -970,6 +1101,8 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun startWakeWord(invoke: Invoke) {
+        // Wanted on, whether or not it starts: a night that finds it deaf fails the check.
+        SelfTestNight.noteWake(activity.applicationContext, true)
         if (androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.RECORD_AUDIO), 101)
             invoke.resolve(result(false, "Microphone permission required. Please grant it and try again."))
@@ -1038,6 +1171,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun stopWakeWord(invoke: Invoke) {
+        SelfTestNight.noteWake(activity.applicationContext, false)
         WakeWordService.onDetected = null
         WakeWordService.shutdown(activity.applicationContext)
         invoke.resolve(result(true, "wake word stopped"))
@@ -1223,6 +1357,19 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             })
         } catch (e: Exception) {
             invoke.resolve(result(false, "Couldn't schedule the reminder: ${e.message}"))
+        }
+    }
+
+    /** The later-day reminders still to ring, soonest first, for Settings ▸ Reminders. */
+    @Command
+    fun reminderList(invoke: Invoke) {
+        try {
+            val list = ReminderAlarms.list(activity.applicationContext)
+            invoke.resolve(result(true, "listed").apply {
+                put("reminders", JSONArray(list.map { JSONObject().put("id", it.id).put("text", it.text).put("at", it.at) }))
+            })
+        } catch (e: Exception) {
+            invoke.resolve(result(false, "Couldn't read the reminders: ${e.message}"))
         }
     }
 
@@ -1525,6 +1672,82 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Cast devices on the home Wi-Fi (CastDiscovery: mDNS `_googlecast._tcp`). */
+    @Command
+    fun castDiscover(invoke: Invoke) {
+        val args = invoke.parseArgs(CastDiscoverArgs::class.java)
+        autonomyScope.launch {
+            val scan = try {
+                castDiscovery.scan(args.timeoutMs.toLong())
+            } catch (e: Exception) {
+                CastDiscovery.Scan(emptyList(), "Looking for Cast devices failed (${e.javaClass.simpleName}).")
+            }
+            invoke.resolve(JSObject().apply {
+                put("ok", scan.error.isEmpty())
+                put("devices", CastProtocol.devicesJson(scan.devices))
+                put("summary", scan.error)
+            })
+        }
+    }
+
+    /** Play a link on a Cast device; `ok` only once the device reports it playing. */
+    @Command
+    fun castPlay(invoke: Invoke) {
+        val a = invoke.parseArgs(CastPlayArgs::class.java)
+        autonomyScope.launch {
+            val r = try {
+                castClient.play(
+                    CastClient.Play(a.host, a.port, a.receiver, a.url, a.contentType, a.videoId, a.title, a.startS, a.kind),
+                )
+            } catch (e: Exception) {
+                CastClient.fail("failed", "Casting failed (${e.javaClass.simpleName}).")
+            }
+            invoke.resolve(JSObject(r.toString()))
+        }
+    }
+
+    /** What the Cast device is playing (its receiver and media status). */
+    @Command
+    fun castStatus(invoke: Invoke) {
+        val a = invoke.parseArgs(CastTargetArgs::class.java)
+        autonomyScope.launch {
+            val r = try {
+                castClient.status(a.host, a.port)
+            } catch (e: Exception) {
+                CastClient.fail("failed", "Reading the Cast device failed (${e.javaClass.simpleName}).")
+            }
+            invoke.resolve(JSObject(r.toString()))
+        }
+    }
+
+    /** Stop casting: the app is closed, read back from the receiver. */
+    @Command
+    fun castStop(invoke: Invoke) {
+        val a = invoke.parseArgs(CastTargetArgs::class.java)
+        autonomyScope.launch {
+            val r = try {
+                castClient.stop(a.host, a.port)
+            } catch (e: Exception) {
+                CastClient.fail("failed", "Stopping the Cast device failed (${e.javaClass.simpleName}).")
+            }
+            invoke.resolve(JSObject(r.toString()))
+        }
+    }
+
+    /** Pause or resume on the Cast device, read back from its media status. */
+    @Command
+    fun castMedia(invoke: Invoke) {
+        val a = invoke.parseArgs(CastMediaArgs::class.java)
+        autonomyScope.launch {
+            val r = try {
+                castClient.media(a.host, a.port, a.action)
+            } catch (e: Exception) {
+                CastClient.fail("failed", "The Cast device didn't take that (${e.javaClass.simpleName}).")
+            }
+            invoke.resolve(JSObject(r.toString()))
+        }
+    }
+
     @Command
     fun configSecretDelete(invoke: Invoke) {
         val args = invoke.parseArgs(ConfigSecretNameArgs::class.java)
@@ -1674,6 +1897,30 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(result(true, "Choose where to save or share the diagnostics."))
         } catch (_: Exception) {
             invoke.resolve(result(false, "Diagnostics could not be exported."))
+        }
+    }
+
+    /** The overnight self-test's switch and its kept nights (SelfTestNight.kt, MASTERPLAN
+     *  idea 11). Read on demand by Settings; nothing is pushed to JS. */
+    @Command
+    fun selfTestNightly(invoke: Invoke) {
+        val a = invoke.parseArgs(SelfTestNightlyArgs::class.java)
+        launchCommand(invoke) {
+            val on = SelfTestNight.config(activity.applicationContext, a.action.trim())
+            invoke.resolve(result(true, if (on) "on" else "off").apply {
+                put("enabled", on)
+                put("nights", SelfTestNight.nights(activity.applicationContext))
+            })
+        }
+    }
+
+    /** The alarm clash warning's switch (AlarmClash.kt). Read on demand by Settings. */
+    @Command
+    fun alarmClashConfig(invoke: Invoke) {
+        val a = invoke.parseArgs(AlarmClashConfigArgs::class.java)
+        launchCommand(invoke) {
+            val on = AlarmClash.config(activity.applicationContext, a.action.trim())
+            invoke.resolve(result(true, if (on) "on" else "off").apply { put("enabled", on) })
         }
     }
 
@@ -1959,6 +2206,11 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                     options.optJSONObject("workflow")?.toString() ?: "{}",
                     options.optJSONObject("params")?.toString() ?: "{}",
                     runId,
+                    // App Atlas: the model routes a repair may use, as a JSON string the
+                    // brain resolved (the same shape operator_start takes), and the app's name.
+                    routesJson = options.optString("routesJson"),
+                    appLabel = options.optString("appLabel"),
+                    atlas = options.optBoolean("atlas"),
                 )
                 invoke.resolve(if (error == null) result(true, "Replay started.") else result(false, error).apply { put("error", "busy_or_invalid") })
             }
@@ -2833,6 +3085,16 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** The in-app card's Edit: an open message's new words. Never sends. */
+    @Command
+    fun decisionEdit(invoke: Invoke) {
+        val a = invoke.parseArgs(DecisionEditArgs::class.java)
+        launchCommand(invoke) {
+            val out = Decisions.edit(activity, a.id, a.text, "app")
+            invoke.resolve(JSObject().apply { out.keys().forEach { key -> put(key, out.get(key)) } })
+        }
+    }
+
     /** One decision as it stands (polled while its card is open). */
     @Command
     fun decisionStatus(invoke: Invoke) {
@@ -2842,6 +3104,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(result(d != null, if (d == null) "not_found" else d.optString("state")).apply {
                 put("decision", d ?: JSONObject.NULL)
             })
+        }
+    }
+
+    /** What still waits for an answer (Decisions.waiting), for the app's Waiting list. */
+    @Command
+    fun decisionList(invoke: Invoke) {
+        launchCommand(invoke) {
+            invoke.resolve(result(true, "listed").apply { put("decisions", Decisions.waiting(activity)) })
         }
     }
 
@@ -2862,20 +3132,104 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** The event log's notification switch (EventLog.kt, MASTERPLAN F3). */
+    /** Settings for the background turn (BackgroundTurn.kt, MASTERPLAN idea 1): "Answer
+     *  with JARVIS closed" (off by default), the WhatsApp mode and whether the PC is
+     *  online, kept in step by JS so the phone can decide while the WebView is paused. */
+    @Command
+    fun backgroundConfig(invoke: Invoke) {
+        val args = invoke.parseArgs(BackgroundConfigArgs::class.java)
+        BackgroundTurn.configure(activity, args.answerClosed, args.whatsappMode, args.pcOnline)
+        invoke.resolve(result(true, if (args.answerClosed) "Answering with JARVIS closed." else "Not answering with JARVIS closed.").apply {
+            put("core", RustCore.available())
+        })
+    }
+
+    /** Messages and routines the phone answered by itself, handed over once (polled,
+     *  ARCHITECTURE §5), for the chat and the agenda. */
+    @Command
+    fun backgroundTake(invoke: Invoke) {
+        launchCommand(invoke) {
+            invoke.resolve(result(true, "taken").apply { put("turns", BackgroundTurn.take(activity)) })
+        }
+    }
+
+    /** Save a new mission (Missions.kt, MASTERPLAN idea 4) and arm its daily check. The
+     *  reply says what the phone can really do: `exact` false means Android may run it a
+     *  few minutes late, `notifications` false means its reports won't show. */
+    @Command
+    fun missionSave(invoke: Invoke) {
+        val a = invoke.parseArgs(MissionSaveArgs::class.java)
+        launchCommand(invoke) {
+            val r = Missions.save(activity.applicationContext, a.missionJson)
+            invoke.resolve(result(r.ok, r.summary).apply {
+                put("nextAt", r.nextAt)
+                put("exact", r.exact)
+                put("notifications", r.notifications)
+            })
+        }
+    }
+
+    /** Every mission with its progress log (read only). */
+    @Command
+    fun missionList(invoke: Invoke) {
+        launchCommand(invoke) {
+            invoke.resolve(result(true, "listed").apply { put("missions", Missions.list(activity.applicationContext)) })
+        }
+    }
+
+    /** Stop a mission's checks; its log is kept. Only when the user asks. */
+    @Command
+    fun missionStop(invoke: Invoke) {
+        val a = invoke.parseArgs(MissionIdArgs::class.java)
+        launchCommand(invoke) {
+            val (ok, summary) = Missions.stop(activity.applicationContext, a.id)
+            invoke.resolve(result(ok, summary))
+        }
+    }
+
+    /** Delete a mission and its log. */
+    @Command
+    fun missionDelete(invoke: Invoke) {
+        val a = invoke.parseArgs(MissionIdArgs::class.java)
+        launchCommand(invoke) {
+            val (ok, summary) = Missions.delete(activity.applicationContext, a.id)
+            invoke.resolve(result(ok, summary))
+        }
+    }
+
+    /** Queue today's check of a running mission now (ok = queued, not checked). */
+    @Command
+    fun missionRunNow(invoke: Invoke) {
+        val a = invoke.parseArgs(MissionIdArgs::class.java)
+        launchCommand(invoke) {
+            val (ok, summary) = Missions.runNow(activity.applicationContext, a.id)
+            invoke.resolve(result(ok, summary))
+        }
+    }
+
+    /** The event log's switches, one per source (EventLog.kt, MASTERPLAN F3). */
     @Command
     fun eventLogConfig(invoke: Invoke) {
         val a = invoke.parseArgs(EventLogConfigArgs::class.java)
         launchCommand(invoke) {
+            val switch = a.source.trim().ifEmpty { "notifications" }
+            if (switch !in EventLogPolicy.SOURCE_OF) {
+                invoke.resolve(result(false, "Unknown source: $switch"))
+                return@launchCommand
+            }
             when (a.action.trim()) {
-                "on" -> EventLog.setNotificationsOn(activity, true)
-                "off" -> EventLog.setNotificationsOn(activity, false)
+                "on" -> EventLog.setOn(activity, switch, true)
+                "off" -> EventLog.setOn(activity, switch, false)
             }
             val on = EventLog.notificationsOn(activity)
-            invoke.resolve(result(true, if (on) "on" else "off").apply {
+            val state = EventLog.state(activity)
+            invoke.resolve(result(true, if (EventLog.isOn(activity, switch)) "on" else "off").apply {
                 put("enabled", on)
                 put("access", JarvisNotificationListener.enabled(activity))
-                put("count", EventLog.count(activity))
+                put("count", state.getInt("count"))
+                put("switches", state.getJSONObject("switches"))
+                put("calendarAccess", state.getBoolean("calendarAccess"))
+                put("homes", state.getInt("homes"))
             })
         }
     }
@@ -2885,12 +3239,32 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     fun eventLogQuery(invoke: Invoke) {
         val a = invoke.parseArgs(EventLogQueryArgs::class.java)
         launchCommand(invoke) {
-            val items = EventLog.query(activity, a.sinceMs, a.app, a.from, a.limit)
+            val items = EventLog.query(activity, a.sinceMs, a.app, a.from, a.limit, EventLogPolicy.sources(a.sources))
+            val on = JSONObject()
+            for (switch in EventLogPolicy.SOURCE_OF.keys) on.put(switch, EventLog.isOn(activity, switch))
             invoke.resolve(result(true, "${items.length()} events").apply {
                 put("enabled", EventLog.notificationsOn(activity))
                 put("access", JarvisNotificationListener.enabled(activity))
+                put("on", on)
                 put("items", items)
             })
+        }
+    }
+
+    /** "Forget": delete matching entries and keep them from coming back (EventLog.forget). */
+    @Command
+    fun eventLogForget(invoke: Invoke) {
+        val a = invoke.parseArgs(EventLogForgetArgs::class.java)
+        launchCommand(invoke) {
+            val r = EventLog.forget(activity, a.app, a.person, a.about, a.source, a.hours, a.all)
+            if (!r.getBoolean("ok")) {
+                invoke.resolve(result(false, "Say what to forget: an app, a person, some words, or everything.").apply {
+                    put("error", r.getString("error"))
+                })
+                return@launchCommand
+            }
+            val n = r.getInt("removed")
+            invoke.resolve(result(true, "Forgot $n ${if (n == 1) "entry" else "entries"}.").apply { put("removed", n) })
         }
     }
 
@@ -2969,6 +3343,38 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /** Answer one WhatsApp command in its chat, through WhatsApp's notification. */
+    /** A link or text the paired PC handed over: a notification the user taps, never
+     *  opened by itself (DeviceLink.kt, devices-v1). */
+    @Command
+    fun deviceHandoff(invoke: Invoke) {
+        val args = invoke.parseArgs(DeviceHandoffArgs::class.java)
+        autonomyScope.launch {
+            val r = DeviceLink.handoff(activity.applicationContext, args.handoffId, args.kind, args.title, args.url, args.text)
+            invoke.resolve(result(r.ok, r.summary).apply { if (r.code.isNotEmpty()) put("code", r.code) })
+        }
+    }
+
+    /** A file arriving from the paired PC, one step at a time; saved only into
+     *  Download/JARVIS once its SHA-256 checks out (DeviceLink.kt, devices-v1). */
+    @Command
+    fun deviceFile(invoke: Invoke) {
+        val args = invoke.parseArgs(DeviceFileArgs::class.java)
+        autonomyScope.launch {
+            val r = DeviceLink.file(
+                activity.applicationContext, args.op, args.transferId, args.offset, args.data,
+                args.filename, args.mediaType, args.sha256, args.size,
+            )
+            invoke.resolve(
+                result(r.ok, r.summary).apply {
+                    if (r.code.isNotEmpty()) put("code", r.code)
+                    if (r.savedAs.isNotEmpty()) put("savedAs", r.savedAs)
+                    if (r.outboxPath.isNotEmpty()) put("outboxPath", r.outboxPath)
+                    put("bytes", r.bytes)
+                },
+            )
+        }
+    }
+
     @Command
     fun whatsappReply(invoke: Invoke) {
         val args = invoke.parseArgs(WhatsAppReplyArgs::class.java)

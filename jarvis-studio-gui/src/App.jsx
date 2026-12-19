@@ -33,6 +33,7 @@ import { ACTIVE_TASK_STATES, activeTaskBanner } from "./hooks/taskCenter";
 import { syncBrowserPanel } from "./components/browserPanelWindow";
 import { syncControlOverlay } from "./components/controlOverlayWindow";
 import Icon from "./components/Icon";
+import PhoneMessageWords from "./components/PhoneMessageWords";
 import { ChatFixContext } from "./components/chatFix";
 import { MAX_VISIBLE_WARNINGS } from "./hooks/brain/useWarnings";
 
@@ -121,6 +122,9 @@ export default function App() {
     clarifyRequest,
     phoneApproval,
     resolvePhoneApproval,
+    editPhoneApproval,
+    phoneChoice,
+    resolvePhoneChoice,
     muted,
     commands,
     clearCommands,
@@ -179,11 +183,20 @@ export default function App() {
     wsSend,
     pcConfig,
     pcState,
+    pcTools,
+    deviceLink,
+    mcp,
     pairPC,
     unpairPC,
     tvConfig,
     pairTV,
     unpairTV,
+    castConfig,
+    castFound,
+    castScanning,
+    findCast,
+    pickCast,
+    forgetCast,
     setPcCommandMode,
     screenState,
     screenDetail,
@@ -221,6 +234,8 @@ export default function App() {
 
   // App owns the overlay state so JARVIS can drive them via ui_action too.
   const [chatOpen, setChatOpen] = useState(false);
+  // While the words of a waiting message are being edited, Send stays off.
+  const [editingWords, setEditingWords] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [handsFreeOpen, setHandsFreeOpen] = useState(false);
   const closeHandsFree = useCallback(() => setHandsFreeOpen(false), []);
@@ -315,7 +330,7 @@ export default function App() {
     host: gestureHost,
     canListen: status === "idle" && !anyTaskActive,
     listening: status === "listening",
-    blocked: Boolean(permissionRequest || phoneApproval || clarifyRequest),
+    blocked: Boolean(permissionRequest || phoneApproval || phoneChoice || clarifyRequest),
     latestReply: [...messages].reverse().find((m) => m.role === "jarvis")?.text || "",
   });
 
@@ -847,6 +862,7 @@ export default function App() {
       phoneTaskActive ||
       permissionRequest ||
       phoneApproval ||
+      phoneChoice ||
       clarifyRequest ||
       pcPasskeyRequest ||
       showQuickStart ||
@@ -1116,7 +1132,7 @@ export default function App() {
             modelsRestMs={modelsRestMs}
             pcConfig={pcConfig}
             pcState={pcState}
-            tvConfig={tvConfig}
+            tvConfig={tvConfig || (castConfig ? { model: castConfig.name } : null)}
             onOpenSettings={openSettings}
             onOpenRemote={openRemote}
             onListen={triggerListen}
@@ -1234,6 +1250,9 @@ export default function App() {
             sysInfo={sysInfo}
             pcState={pcState}
             pcVersion={sysInfo.pc_version}
+            pcTools={pcTools}
+            deviceLink={deviceLink}
+            mcp={mcp}
             tasks={unifiedTasks}
             onPair={() => {
               setShowSettings(false);
@@ -1321,6 +1340,7 @@ export default function App() {
             tvConfig={tvConfig}
             onTvPair={pairTV}
             onTvUnpair={unpairTV}
+            cast={{ castConfig, castFound, castScanning, findCast, pickCast, forgetCast, runAction }}
           />
         )}
 
@@ -1395,7 +1415,9 @@ export default function App() {
           status={status}
           messages={messages}
           warnings={warnings}
-          prompt={Boolean(phoneApproval || clarifyRequest || permissionRequest || pcPasskeyRequest)}
+          prompt={Boolean(
+            phoneApproval || phoneChoice || clarifyRequest || permissionRequest || pcPasskeyRequest,
+          )}
           onListen={triggerListen}
           onStop={() =>
             status === "thinking" || status === "working" ? stopAllTasks?.() : stopSpeech()
@@ -1454,9 +1476,32 @@ export default function App() {
           so every such action was auto-denied and the task stalled. */}
       {/* A message or call the user just asked for: say who (and the exact words) and ask
           once. Everything else keeps the full prompt below. */}
-      {phoneApproval &&
-      phoneApproval.risk === "R2" &&
-      ["message", "call"].includes(phoneApproval.action) ? (
+      {/* A cross-device act (devices-v1): what will happen on which device, asked once.
+          Its Allow / Cancel notification asks the same; first answer wins. */}
+      {phoneApproval && String(phoneApproval.action || "").startsWith("device:") ? (
+        <div className="perm-overlay">
+          <div className="perm-dialog" role="alertdialog" aria-label="Confirm on another device">
+            <div className="perm-icon">
+              <Icon name="alert" size={26} />
+            </div>
+            <div className="perm-kicker">On {phoneApproval.target}</div>
+            <div className="perm-desc">
+              JARVIS wants to <strong>{phoneApproval.reason}</strong>.
+            </div>
+            {phoneApproval.text && <div className="perm-quote">{phoneApproval.text}</div>}
+            <div className="perm-actions">
+              <button className="perm-deny" onClick={() => resolvePhoneApproval("deny")}>
+                Cancel
+              </button>
+              <button className="perm-approve" onClick={() => resolvePhoneApproval("allow")}>
+                Allow
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : phoneApproval &&
+        phoneApproval.risk === "R2" &&
+        ["message", "call"].includes(phoneApproval.action) ? (
         <div className="perm-overlay">
           <div
             className="perm-dialog"
@@ -1474,13 +1519,28 @@ export default function App() {
                   : "Call "}
               <strong>{phoneApproval.target}</strong>?
             </div>
+            {phoneApproval.usual && (
+              <div className="perm-sub">
+                As before for “{phoneApproval.usual}”. Cancel if you meant someone else.
+              </div>
+            )}
             {phoneApproval.file && <div className="perm-quote">📎 {phoneApproval.file}</div>}
-            {phoneApproval.text && <div className="perm-quote">“{phoneApproval.text}”</div>}
+            <PhoneMessageWords
+              key={phoneApproval.decisionId ?? phoneApproval.target}
+              text={phoneApproval.text}
+              editable={phoneApproval.editable}
+              onEdit={editPhoneApproval}
+              onEditingChange={setEditingWords}
+            />
             <div className="perm-actions">
               <button className="perm-deny" onClick={() => resolvePhoneApproval("deny")}>
                 Cancel
               </button>
-              <button className="perm-approve" onClick={() => resolvePhoneApproval("allow")}>
+              <button
+                className="perm-approve"
+                disabled={editingWords}
+                onClick={() => resolvePhoneApproval("allow")}
+              >
                 {phoneApproval.action === "call" ? "Call" : "Send"}
               </button>
             </div>
@@ -1527,6 +1587,34 @@ export default function App() {
             </div>
           </div>
         )
+      )}
+
+      {/* ── "Which Priya?": a name matched several people. Picking sends nothing; the
+          send or call is still confirmed on its own card next. ── */}
+      {phoneChoice && !phoneApproval && (
+        <div className="perm-overlay">
+          <div className="perm-dialog" role="alertdialog" aria-label={phoneChoice.question}>
+            <div className="perm-icon">
+              <Icon name="message" size={26} />
+            </div>
+            <div className="perm-desc">
+              <strong>{phoneChoice.question}</strong>
+            </div>
+            {phoneChoice.detail && <div className="perm-sub">{phoneChoice.detail}</div>}
+            {phoneChoice.options.map((name, i) => (
+              <div className="perm-actions" key={`${i}-${name}`}>
+                <button className="perm-approve" onClick={() => resolvePhoneChoice(i)}>
+                  {name}
+                </button>
+              </div>
+            ))}
+            <div className="perm-actions">
+              <button className="perm-deny" onClick={() => resolvePhoneChoice("cancel")}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── Mid-task clarify: the autopilot needs one answer to proceed ── */}

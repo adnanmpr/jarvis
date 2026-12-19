@@ -77,6 +77,28 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The approval notification's Edit box (Decisions.kt): the typed words, from our
+             own notification only. -->
+        <receiver android:name="com.jarvis.phone.DecisionEditReceiver" android:exported="false" />
+        <!-- A routine's phone task "Do it" (BackgroundTurn.kt): an activity so Android
+             unlocks the phone first; no UI, it finishes once the task has started. -->
+        <activity
+            android:name="com.jarvis.phone.BackgroundTaskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Its "Not now": drops the ask; nothing runs, so no unlock. -->
+        <receiver android:name="com.jarvis.phone.BackgroundAskReceiver" android:exported="false" />
+        <!-- A text hand-off from the paired PC, tapped (DeviceLink.kt): copies it, no UI. -->
+        <activity
+            android:name="com.jarvis.phone.DeviceLinkActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name="com.jarvis.phone.AppUpdateEntryActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver android:name="com.jarvis.phone.AppUpdateInstallReceiver" android:exported="false" />
         <receiver android:name="com.jarvis.phone.AppUpdateDownloadReceiver" android:exported="true">
@@ -149,6 +171,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- The chief of staff's alarm rule (AlarmClash.kt): its evening look, the "Not
+             needed" button, and the next Clock alarm changing (an exempt implicit broadcast). -->
+        <receiver
+            android:name="com.jarvis.phone.AlarmClashReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- "Talk to Jarvis" in Quick Settings: JARVIS up as the sheet, listening (TalkTile.kt).
              Only the system can bind it. -->
         <service
@@ -164,6 +196,15 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="false" />
         </service>
+
+        <!-- A mission's daily check, and a time zone change (Missions.kt). -->
+        <receiver
+            android:name="com.jarvis.phone.MissionAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- A reminder on a later day than a Clock alarm can reach (ReminderAlarms.kt). -->
         <receiver

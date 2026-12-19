@@ -13,6 +13,15 @@ import { resolveReminderWhen } from "../../schedule/reminderTime";
 import { dayName } from "../../schedule/weekdays";
 import { addIntent, cancelIntent, describeIntents, type IntentEvent } from "../../schedule/intents";
 import {
+  checkMissionNow,
+  createMission,
+  deleteMission,
+  describeMissions,
+  previewMission,
+  stopMission,
+  type MissionInput,
+} from "../../schedule/missions";
+import {
   addRoutine,
   claimRoutine,
   daysSpec,
@@ -153,6 +162,8 @@ function dayCodes(days: unknown): string[] {
 // exact alarm (ReminderAlarms.kt, re-armed after a reboot), still on the agenda, and
 // removing the agenda row cancels it.
 export const reminder: Handler = async (spec, { platform }) => {
+  // Settings ▸ Reminders' Cancel: a later-day reminder by its native id.
+  if (String(spec.do ?? "") === "cancel") return cancelLaterReminder(platform, String(spec.id ?? ""));
   const text = String(spec.text ?? "").trim();
   if (!text) return { ok: false, summary: "What should I remind you about?" };
   const now = new Date();
@@ -230,6 +241,22 @@ const REMINDER_PREFIX = "Reminder: ";
  *  sits on (date, time, task) is all it takes to find it again. */
 function reminderId(atMillis: number, text: string): string {
   return `${atMillis}|${text}`;
+}
+
+/** Cancel a later-day reminder by its native id (moment|text), and take its agenda row
+ *  off when the agenda holds it. Done only on the phone's own word that one was dropped. */
+async function cancelLaterReminder(platform: Platform, id: string): Promise<ToolResult> {
+  const m = /^(\d+)\|([\s\S]+)$/.exec(id);
+  if (!m) return { ok: false, summary: "That isn't a reminder JARVIS set." };
+  const text = m[2];
+  if (!(await platform.clock.cancelReminder(id)))
+    return { ok: false, summary: `The reminder “${text}” had already rung or was cancelled.` };
+  const day = agendaDay(new Date(Number(m[1])), new Date());
+  const row = day ? runSchedule({ do: "remove", day, match: `${REMINDER_PREFIX}${text}` }) : null;
+  return {
+    ok: true,
+    summary: `Cancelled the reminder “${text}”.${row?.ok ? " It's off the agenda too." : ""}`,
+  };
 }
 
 /** The later-day reminder an agenda row stands for, when it is a reminder row with a
@@ -336,5 +363,41 @@ export const intent: Handler = async (spec) => {
       return cancelIntent(String(spec.match ?? ""), spec.all === true);
     default:
       return describeIntents();
+  }
+};
+
+// ── Missions (read-only goals checked once a day on the phone; schedule/missions.ts) ──
+// `preview` is `add` before the user's yes (the tool lowers it so); the request's STOP
+// signal is its identity, so a yes has to come in a later request. `delete` and `check`
+// are the Missions card's buttons, by id; the model's tool offers add/list/stop.
+export const mission: Handler = async (spec, deps) => {
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const strs = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  // Typed as the tool declares them (the validator held the call to that).
+  const input: MissionInput = {
+    objective: str(spec.objective),
+    success: str(spec.success),
+    time: str(spec.time),
+    days: strs(spec.days),
+    app: str(spec.app),
+    from: str(spec.from),
+    keywords: strs(spec.keywords),
+    calendar: spec.calendar === true,
+    until: str(spec.until),
+  };
+  const match = str(spec.match);
+  switch (String(spec.do ?? "list").toLowerCase()) {
+    case "preview":
+      return previewMission(input, deps.signal);
+    case "add":
+      return createMission(input, deps.signal);
+    case "stop":
+      return stopMission(match);
+    case "delete":
+      return deleteMission(match);
+    case "check":
+      return checkMissionNow(match);
+    default:
+      return describeMissions();
   }
 };

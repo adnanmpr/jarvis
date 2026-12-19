@@ -13,6 +13,7 @@
  *   usePcLink.js        paired PC link, runPcTask gate, PC dialogs (+ pcEvents.js)
  *   useRemoteScreen.js  live view, control lease, direct input, hard stop
  *   useTvLink.js        the TV (network ADB)
+ *   useCastLink.js      the chosen Google Cast device
  *   useTaskStops.js     STOP at every scope + the cross-app STOP overlay
  *   useChatTurns.js     sendMessage/sendUpload/runAction, PC commands, agent + modes
  *   useWhatsApp.js      WhatsApp commands on the phone
@@ -37,21 +38,25 @@ import { createStore } from "../brain/memory/store";
 import { MemorySyncExchange } from "../brain/memory/sync";
 import { normalizeWakeSensitivity } from "../brain/platform/wakeword";
 import { useChatActivity } from "./useChatActivity";
-import { WA_MODES, reachableModels, toBrainConfig } from "./brain/storage";
+import { WA_MODES, kv, nativeMcpTokens, reachableModels, toBrainConfig } from "./brain/storage";
+import { McpClient } from "../brain/remote/mcp";
 import { useWarnings } from "./brain/useWarnings";
 import { useStoredConfig } from "./brain/useStoredConfig";
 import { useTaskCenter } from "./brain/useTaskCenter";
 import { useHud } from "./brain/useHud";
 import { usePcLink } from "./brain/usePcLink";
 import { useTvLink } from "./brain/useTvLink";
+import { useCastLink } from "./brain/useCastLink";
 import { useTaskStops } from "./brain/useTaskStops";
 import { useChatTurns } from "./brain/useChatTurns";
 import { useWhatsApp } from "./brain/useWhatsApp";
 import { useTelegram } from "./brain/useTelegram";
 import { useAutoTurns } from "./brain/useAutoTurns";
+import { useBackgroundTurns } from "./brain/useBackgroundTurns";
 import { useConversations } from "./brain/useConversations";
 import { useMemorySync } from "./brain/useMemorySync";
 import { useSpeech, useVoice } from "./brain/useVoice";
+import { useHandsFree } from "./brain/useHandsFree";
 import { useDevicePanels } from "./brain/useDevicePanels";
 import { useModels } from "./brain/useModels";
 import { preconnect } from "../brain/providers/preconnect";
@@ -77,6 +82,9 @@ export function useBrain() {
     conversationMode,
     setConversationModeOn,
   } = useStoredConfig(pushWarning);
+  // Hands-free with earbuds: the audio route and what JARVIS does with it (useVoice's
+  // barge-in and follow-up window, useChatTurns' driving profile).
+  const { handsFree, handsFreeRef } = useHandsFree({ stored });
   const [status, setStatus] = useState("idle");
   const [messages, setMessages] = useState([]);
   const tasks = useTaskCenter();
@@ -130,6 +138,10 @@ export function useBrain() {
   });
   const { pcRef, remote } = pc;
   const { tvConfig, tv, pairTV, unpairTV } = useTvLink();
+  const cast = useCastLink();
+  const { castTv } = cast;
+  // The user's MCP servers (brain/remote/mcp.ts): one client for the app's life.
+  const [mcp] = useState(() => new McpClient(kv, nativeMcpTokens));
   const { muted, mutedRef, setMute, stopSpeech, speak } = useSpeech({
     setStatus,
     busyRef,
@@ -156,7 +168,12 @@ export function useBrain() {
     userInteractedRef,
   });
 
-  const { onAgentEvent: showAgentEvent, taskPlatform, authorizePhoneAction } = tasks;
+  const {
+    onAgentEvent: showAgentEvent,
+    taskPlatform,
+    authorizePhoneAction,
+    askPhoneChoice,
+  } = tasks;
   // A long task started on a spoken request says so at once ("On it: open Spotify."), so
   // a minute's work isn't met with silence. Only for a request the user spoke, never one
   // from WhatsApp, Telegram or the PC, and not while muted or listening.
@@ -177,20 +194,26 @@ export function useBrain() {
       memory: memoryRef.current,
       remote,
       tv,
+      castTv,
+      mcp,
       onAgentEvent,
       onUiCommand: emitUiCommand,
       onFallback: logModelFallback,
       shouldStopPhoneTask: () => phoneTaskStopRef.current,
       authorizePhoneAction,
+      askPhoneChoice,
       onDispatched,
     });
   }, [
     remote,
     tv,
+    castTv,
+    mcp,
     onAgentEvent,
     emitUiCommand,
     taskPlatform,
     authorizePhoneAction,
+    askPhoneChoice,
     onDispatched,
     storedRef,
     phoneTaskStopRef,
@@ -213,6 +236,7 @@ export function useBrain() {
     beginChat,
     pushWarning,
     sendConfig,
+    handsFreeRef,
   });
   const { sendMessage } = chat;
   const { waAccess } = useWhatsApp({
@@ -234,6 +258,7 @@ export function useBrain() {
     beginChat,
     pushWarning,
   });
+  useBackgroundTurns({ stored, pcState: pc.pcState, busyRef, beginChat });
   useAutoTurns({
     secretsReady,
     busyRef,
@@ -242,6 +267,7 @@ export function useBrain() {
     sendMessage,
     pushWarning,
     tvSetUp: Boolean(tvConfig),
+    castSetUp: Boolean(cast.castConfig),
   });
   const convo = useConversations({
     memoryRef,
@@ -301,6 +327,8 @@ export function useBrain() {
     pushWarning,
     warmUp,
     speak,
+    status,
+    handsFree,
   });
   const panels = useDevicePanels({ stored, setStored, pushWarning });
   const { availableModels, routing, refreshModels, rerankModels, repairSetup } = useModels({
@@ -335,6 +363,7 @@ export function useBrain() {
       wake_sensitivity: normalizeWakeSensitivity(stored.wakeSensitivity),
       tts_voice: stored.ttsVoice || "",
       speech_languages: stored.speechLanguages || "en",
+      hands_free: stored.handsFree === true,
       auto_switch_models: stored.autoSwitchModels !== false,
       tts: "android",
       platform: "android",
@@ -354,6 +383,7 @@ export function useBrain() {
       wa_allowed: typeof stored.waAllowed === "string" ? stored.waAllowed : "",
       wa_access: waAccess,
       telegram_on: stored.telegramOn === true,
+      bg_answer: stored.bgAnswer === true,
       telegram_allowed: typeof stored.telegramAllowed === "string" ? stored.telegramAllowed : "",
       has_telegram_token: Boolean(stored.telegramToken),
       telegram_state: telegram.state,
@@ -401,6 +431,11 @@ export function useBrain() {
     // resolver the approval sheet calls with "allow" / "allow_task" / "deny".
     phoneApproval: tasks.phoneApproval,
     resolvePhoneApproval: tasks.resolvePhoneApproval,
+    editPhoneApproval: tasks.editPhoneApproval,
+    // "Which Priya?": a choice between people named alike, and the resolver its sheet calls
+    // with the index picked or "cancel".
+    phoneChoice: tasks.phoneChoice,
+    resolvePhoneChoice: tasks.resolvePhoneChoice,
     conversations: convo.conversations,
     memory,
     listMemory,
@@ -413,11 +448,24 @@ export function useBrain() {
     pcState: pc.pcState,
     pairPC: pc.pairPC,
     unpairPC: pc.unpairPC,
+    // Its read-only tools (remote/pcTools.ts): Settings' switch and what it lists.
+    pcTools: pc.pcTools,
+    // Phone and PC as one (remote/deviceLink.ts): Settings' switch and the PC's presence.
+    deviceLink: pc.deviceLink,
+    // The user's MCP servers (remote/mcp.ts): Settings ▸ Devices ▸ MCP servers.
+    mcp,
 
     // The user's TV (network ADB) — set up from the same Remote screen.
     tvConfig,
     pairTV,
     unpairTV,
+    // The chosen Google Cast device — Settings ▸ "Find Cast devices".
+    castConfig: cast.castConfig,
+    castFound: cast.castFound,
+    castScanning: cast.castScanning,
+    findCast: cast.findCast,
+    pickCast: cast.pickCast,
+    forgetCast: cast.forgetCast,
 
     // Remote desktop (live WebRTC screen view + direct control).
     screenState: pc.screenState,

@@ -10,14 +10,19 @@
 //!   (`memory/proceduralValidation.ts`),
 //! * [`demonstration`] — turning a recorded demonstration into a workflow candidate
 //!   (`memory/demonstration.ts`),
+//! * [`atlas`] — App Atlas: request templates, shadow and repair promotion, brink taps
+//!   (`memory/atlas.ts`),
 //!
 //! plus [`skills`], the user-imported skill files (`skillStore.ts`), [`profile`], the
 //! user's "About you" and JARVIS's personality (`memory/profile.ts`), and [`contacts`],
-//! which contact the user meant by a name that matches several (`memory/contactChoices.ts`). Semantic
+//! which contact the user meant by a name that matches several (`memory/contactChoices.ts`),
+//! and [`approvals`], the ledger of what the user approved (`memory/approvals.ts`). Semantic
 //! (embedding) recall, `memory/vectorStore.ts`, deliberately stays in TypeScript:
 //! cosine similarity over 768-float vectors would mean shipping megabytes of JSON
 //! across the bridge per search.
 
+pub mod approvals;
+pub mod atlas;
 pub mod contacts;
 pub mod demonstration;
 pub mod digest;
@@ -53,8 +58,24 @@ pub(crate) fn dispatch(name: &str, args: Value) -> Result<Value, CoreError> {
                 f64,
             )| contacts::learn(choices, asked, &name, now),
         ),
+        "contact_question" => run(args, |(query, names): (String, Vec<String>)| {
+            contacts::question(&query, &names)
+        }),
         "contact_forget" => run(args, |(choices, query): (Vec<contacts::Choice>, String)| {
             contacts::forget(choices, &query)
+        }),
+        // The approval ledger (approvals.ts)
+        "approval_record" => run(
+            args,
+            |(entries, entry): (Vec<approvals::Entry>, approvals::Entry)| {
+                approvals::record(entries, entry)
+            },
+        ),
+        "approval_usual" => run(args, |(entries,): (Vec<approvals::Entry>,)| {
+            approvals::usual(&entries)
+        }),
+        "approval_forget" => run(args, |(entries, id): (Vec<approvals::Entry>, String)| {
+            approvals::forget(entries, &id)
         }),
         // "About you" and the personality (profile.ts)
         "profile_clean" => run(args, |(p,): (profile::Profile,)| profile::clean(&p)),
@@ -157,6 +178,27 @@ pub(crate) fn dispatch(name: &str, args: Value) -> Result<Value, CoreError> {
         "describe_workflow" => run(args, |(workflow, app): (Value, String)| {
             demonstration::describe_workflow(&workflow, &app)
         }),
+
+        // App Atlas (atlas.ts)
+        "atlas_match" => run(args, |(request, entries): (String, Vec<atlas::Entry>)| {
+            atlas::match_request(&request, &entries)
+        }),
+        "atlas_same_path" => run(args, |(a, b): (Value, Value)| atlas::same_path(&a, &b)),
+        "atlas_readiness" => run(args, |(workflow, qualifying): (Value, usize)| {
+            atlas::readiness(&workflow, qualifying)
+        }),
+        "atlas_observe" => run(args, |(state, revision, matched): (Value, u64, bool)| {
+            atlas::observe(&state, revision, matched)
+        }),
+        "atlas_heal" => run(args, |(state, from, to): (Value, u64, u64)| {
+            atlas::heal(&state, from, to)
+        }),
+        "atlas_approve" => run(args, |(workflow, now): (Value, f64)| {
+            atlas::approve(&workflow, now)
+        }),
+        "atlas_clean_run" => run(args, |(state,): (Value,)| atlas::clean_run(&state)),
+        "atlas_money_app" => run(args, |(package,): (String,)| atlas::money_app(&package)),
+        "atlas_run_count" => run(args, |(workflow,): (Value,)| atlas::run_count(&workflow)),
 
         // User skills (skillStore.ts)
         "parse_skill_file" => run(args, |(file_name, raw): (String, String)| {

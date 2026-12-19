@@ -8,6 +8,8 @@ Allows the JARVIS brain to drive the phone via the AccessibilityService.
 - `allow-is-enabled`
 - `allow-health-status`
 - `allow-health-export`
+- `allow-self-test-nightly`
+- `allow-alarm-clash-config`
 - `allow-artifact-action`
 - `allow-observe`
 - `allow-tap`
@@ -31,6 +33,7 @@ Allows the JARVIS brain to drive the phone via the AccessibilityService.
 - `allow-speak`
 - `allow-stop-speaking`
 - `allow-poll-speaking`
+- `allow-poll-audio-route`
 - `allow-list-voices`
 - `allow-start-gesture-recognition`
 - `allow-stop-gesture-recognition`
@@ -68,6 +71,11 @@ Allows the JARVIS brain to drive the phone via the AccessibilityService.
 - `allow-identity-verify-host-envelope`
 - `allow-tv-shell`
 - `allow-tv-capture`
+- `allow-cast-discover`
+- `allow-cast-play`
+- `allow-cast-status`
+- `allow-cast-stop`
+- `allow-cast-media`
 - `allow-wol-send`
 - `allow-media-now`
 - `allow-arrival-sync`
@@ -86,6 +94,7 @@ Allows the JARVIS brain to drive the phone via the AccessibilityService.
 - `allow-poll-routine-tap`
 - `allow-reminder-set`
 - `allow-reminder-cancel`
+- `allow-reminder-list`
 - `allow-intents-sync`
 - `allow-poll-intent-fires`
 - `allow-digest-arm`
@@ -93,17 +102,29 @@ Allows the JARVIS brain to drive the phone via the AccessibilityService.
 - `allow-model-plan-sync`
 - `allow-event-log-query`
 - `allow-event-log-config`
+- `allow-event-log-forget`
+- `allow-decision-edit`
 - `allow-decision-open`
 - `allow-decision-answer`
 - `allow-decision-status`
 - `allow-decision-take`
+- `allow-decision-list`
 - `allow-plan-take`
+- `allow-background-config`
+- `allow-background-take`
+- `allow-mission-save`
+- `allow-mission-list`
+- `allow-mission-stop`
+- `allow-mission-delete`
+- `allow-mission-run-now`
 - `allow-device-action`
 - `allow-comm-action`
 - `allow-notification-action`
 - `allow-demonstration`
 - `allow-workflow-run`
 - `allow-companion-config`
+- `allow-device-handoff`
+- `allow-device-file`
 
 ## Permission Table
 
@@ -113,6 +134,32 @@ Allows the JARVIS brain to drive the phone via the AccessibilityService.
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`phone:allow-alarm-clash-config`
+
+</td>
+<td>
+
+Enables the alarm_clash_config command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-alarm-clash-config`
+
+</td>
+<td>
+
+Denies the alarm_clash_config command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -273,6 +320,58 @@ Denies the back command without any pre-configured scope.
 <tr>
 <td>
 
+`phone:allow-background-config`
+
+</td>
+<td>
+
+Enables the background_config command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-background-config`
+
+</td>
+<td>
+
+Denies the background_config command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-background-take`
+
+</td>
+<td>
+
+Enables the background_take command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-background-take`
+
+</td>
+<td>
+
+Denies the background_take command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `phone:allow-calendar-action`
 
 </td>
@@ -318,6 +417,136 @@ Enables the capture_screenshot command without any pre-configured scope.
 <td>
 
 Denies the capture_screenshot command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-cast-discover`
+
+</td>
+<td>
+
+Enables the cast_discover command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-cast-discover`
+
+</td>
+<td>
+
+Denies the cast_discover command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-cast-media`
+
+</td>
+<td>
+
+Enables the cast_media command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-cast-media`
+
+</td>
+<td>
+
+Denies the cast_media command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-cast-play`
+
+</td>
+<td>
+
+Enables the cast_play command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-cast-play`
+
+</td>
+<td>
+
+Denies the cast_play command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-cast-status`
+
+</td>
+<td>
+
+Enables the cast_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-cast-status`
+
+</td>
+<td>
+
+Denies the cast_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-cast-stop`
+
+</td>
+<td>
+
+Enables the cast_stop command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-cast-stop`
+
+</td>
+<td>
+
+Denies the cast_stop command without any pre-configured scope.
 
 </td>
 </tr>
@@ -533,6 +762,58 @@ Denies the decision_answer command without any pre-configured scope.
 <tr>
 <td>
 
+`phone:allow-decision-edit`
+
+</td>
+<td>
+
+Enables the decision_edit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-decision-edit`
+
+</td>
+<td>
+
+Denies the decision_edit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-decision-list`
+
+</td>
+<td>
+
+Enables the decision_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-decision-list`
+
+</td>
+<td>
+
+Denies the decision_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `phone:allow-decision-open`
 
 </td>
@@ -663,6 +944,58 @@ Denies the device_action command without any pre-configured scope.
 <tr>
 <td>
 
+`phone:allow-device-file`
+
+</td>
+<td>
+
+Enables the device_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-device-file`
+
+</td>
+<td>
+
+Denies the device_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-device-handoff`
+
+</td>
+<td>
+
+Enables the device_handoff command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-device-handoff`
+
+</td>
+<td>
+
+Denies the device_handoff command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `phone:allow-digest-arm`
 
 </td>
@@ -760,6 +1093,32 @@ Enables the event_log_config command without any pre-configured scope.
 <td>
 
 Denies the event_log_config command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-event-log-forget`
+
+</td>
+<td>
+
+Enables the event_log_forget command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-event-log-forget`
+
+</td>
+<td>
+
+Denies the event_log_forget command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1261,6 +1620,136 @@ Denies the media_now command without any pre-configured scope.
 <tr>
 <td>
 
+`phone:allow-mission-delete`
+
+</td>
+<td>
+
+Enables the mission_delete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-mission-delete`
+
+</td>
+<td>
+
+Denies the mission_delete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-mission-list`
+
+</td>
+<td>
+
+Enables the mission_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-mission-list`
+
+</td>
+<td>
+
+Denies the mission_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-mission-run-now`
+
+</td>
+<td>
+
+Enables the mission_run_now command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-mission-run-now`
+
+</td>
+<td>
+
+Denies the mission_run_now command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-mission-save`
+
+</td>
+<td>
+
+Enables the mission_save command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-mission-save`
+
+</td>
+<td>
+
+Denies the mission_save command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-mission-stop`
+
+</td>
+<td>
+
+Enables the mission_stop command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-mission-stop`
+
+</td>
+<td>
+
+Denies the mission_stop command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `phone:allow-model-plan-sync`
 
 </td>
@@ -1566,6 +2055,32 @@ Enables the poll_assist command without any pre-configured scope.
 <td>
 
 Denies the poll_assist command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-poll-audio-route`
+
+</td>
+<td>
+
+Enables the poll_audio_route command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-poll-audio-route`
+
+</td>
+<td>
+
+Denies the poll_audio_route command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1885,6 +2400,32 @@ Denies the reminder_cancel command without any pre-configured scope.
 <tr>
 <td>
 
+`phone:allow-reminder-list`
+
+</td>
+<td>
+
+Enables the reminder_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-reminder-list`
+
+</td>
+<td>
+
+Denies the reminder_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `phone:allow-reminder-set`
 
 </td>
@@ -1982,6 +2523,32 @@ Enables the scroll command without any pre-configured scope.
 <td>
 
 Denies the scroll command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:allow-self-test-nightly`
+
+</td>
+<td>
+
+Enables the self_test_nightly command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`phone:deny-self-test-nightly`
+
+</td>
+<td>
+
+Denies the self_test_nightly command without any pre-configured scope.
 
 </td>
 </tr>

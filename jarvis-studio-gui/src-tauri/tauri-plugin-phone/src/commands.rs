@@ -100,6 +100,9 @@ fn default_task_retry_budget() -> i32 {
 phone_command!(is_enabled() -> IsEnabledResponse);
 phone_command!(health_status() -> HealthStatusResponse);
 phone_command!(health_export(diagnostics_json: String) -> ActionResponse, HealthExportRequest);
+// The overnight self-test (SelfTestNight.kt, MASTERPLAN idea 11): get, on or off, and the kept nights.
+phone_command!(self_test_nightly(action: String) -> serde_json::Value, SelfTestNightlyRequest);
+phone_command!(alarm_clash_config(action: String) -> serde_json::Value, AlarmClashConfigRequest);
 phone_command!(artifact_action(action: String, name: String, content: String) -> ArtifactResponse, ArtifactRequest);
 phone_command!(observe() -> ObserveResponse);
 phone_command!(tap(index: i32, observation_generation: i64, selector: String, expected_app: String, window_id: i32) -> ActionResponse, TapRequest);
@@ -123,6 +126,7 @@ phone_command!(open_accessibility_settings() -> ActionResponse);
 phone_command!(speak(text: String, voice: Option<String>) -> ActionResponse, SpeakRequest);
 phone_command!(stop_speaking() -> ActionResponse);
 phone_command!(poll_speaking() -> crate::models::SpeakingStateResponse);
+phone_command!(poll_audio_route() -> serde_json::Value);
 phone_command!(list_voices() -> serde_json::Value);
 phone_command!(start_wake_word() -> ActionResponse);
 phone_command!(stop_wake_word() -> ActionResponse);
@@ -151,6 +155,12 @@ phone_command!(config_secret_delete(name: String) -> ActionResponse, ConfigSecre
 phone_command!(tv_shell(host: String, command: String) -> serde_json::Value, TvShellRequest);
 phone_command!(wol_send(mac: String, near: String) -> ActionResponse, WolSendRequest);
 phone_command!(tv_capture(host: String) -> serde_json::Value, TvCaptureRequest);
+// Google Cast (CastClient.kt): open-ended JSON replies (devices, statuses) passed through.
+phone_command!(cast_discover(timeout_ms: i32) -> serde_json::Value, CastDiscoverRequest);
+phone_command!(cast_play(host: String, port: i32, receiver: String, url: String, content_type: String, video_id: String, title: String, start_s: i32, kind: String) -> serde_json::Value, CastPlayRequest);
+phone_command!(cast_status(host: String, port: i32) -> serde_json::Value, CastTargetRequest);
+phone_command!(cast_stop(host: String, port: i32) -> serde_json::Value, CastTargetRequest);
+phone_command!(cast_media(host: String, port: i32, action: String) -> serde_json::Value, CastMediaRequest);
 phone_command!(media_now() -> serde_json::Value);
 phone_command!(arrival_sync(names_json: String) -> serde_json::Value, ArrivalSyncRequest);
 phone_command!(home_network(action: String) -> serde_json::Value, HomeNetworkRequest);
@@ -171,6 +181,7 @@ phone_command!(poll_routine_tap() -> RoutineTapResponse);
 // A reminder on a later day than a Clock alarm can reach (ReminderAlarms.kt).
 phone_command!(reminder_set(id: String, text: String, at_millis: i64) -> serde_json::Value, ReminderSetRequest);
 phone_command!(reminder_cancel(id: String) -> serde_json::Value, ReminderCancelRequest);
+phone_command!(reminder_list() -> serde_json::Value);
 phone_command!(intents_sync(watch_json: String) -> serde_json::Value, IntentsSyncRequest);
 phone_command!(poll_intent_fires(since: i32) -> serde_json::Value, IntentFiresRequest);
 // The overnight memory digest (OvernightDigest.kt): armed when JARVIS steps back, taken on open.
@@ -180,17 +191,32 @@ phone_command!(digest_take() -> serde_json::Value);
 // routine briefing gets its weather (RoutineBrief.kt). Answers native's benches since.
 phone_command!(model_plan_sync(plan_json: String, place_json: String) -> serde_json::Value, ModelPlanSyncRequest);
 // Logged events since a moment, newest first, for an app and a person (read only).
-phone_command!(event_log_query(since_ms: i64, app: String, from: String, limit: i32) -> serde_json::Value, EventLogQueryRequest);
-// The event log's notification switch (EventLog.kt): get, on or off.
-phone_command!(event_log_config(action: String) -> serde_json::Value, EventLogConfigRequest);
+phone_command!(event_log_query(since_ms: i64, app: String, from: String, limit: i32, sources: String) -> serde_json::Value, EventLogQueryRequest);
+// The event log's switches, one per source (EventLog.kt): get, on or off.
+phone_command!(event_log_config(action: String, source: String) -> serde_json::Value, EventLogConfigRequest);
+// "Forget": delete matching entries and leave a tombstone so they can't come back.
+phone_command!(event_log_forget(app: String, person: String, about: String, source: String, hours: i32, all: bool) -> serde_json::Value, EventLogForgetRequest);
 // The native decision router (Decisions.kt): a message or call approval answered on a Send /
 // Cancel notification or the in-app card, first answer wins, run natively once approved.
 phone_command!(decision_open(kind: String, title: String, body: String, payload_json: String) -> serde_json::Value, DecisionOpenRequest);
 phone_command!(decision_answer(id: String, answer: String) -> serde_json::Value, DecisionAnswerRequest);
+phone_command!(decision_edit(id: String, text: String) -> serde_json::Value, DecisionEditRequest);
 phone_command!(decision_status(id: String) -> serde_json::Value, DecisionStatusRequest);
 phone_command!(decision_take() -> serde_json::Value);
+phone_command!(decision_list() -> serde_json::Value);
 // The native plan runner (PlanRunner.kt): routines that ran with JARVIS closed, handed over once.
 phone_command!(plan_take() -> serde_json::Value);
+// The background turn (BackgroundTurn.kt, MASTERPLAN idea 1): JARVIS answering with its app closed.
+phone_command!(background_config(answer_closed: bool, whatsapp_mode: String, pc_online: bool) -> serde_json::Value, BackgroundConfigRequest);
+phone_command!(background_take() -> serde_json::Value);
+// Missions (Missions.kt, MASTERPLAN idea 4): read-only goals the phone checks once a day
+// with JARVIS closed. The store and the progress logs are native; save checks the mission
+// again through the Rust core over JNI.
+phone_command!(mission_save(mission_json: String) -> serde_json::Value, MissionSaveRequest);
+phone_command!(mission_list() -> serde_json::Value);
+phone_command!(mission_stop(id: String) -> serde_json::Value, MissionIdRequest);
+phone_command!(mission_delete(id: String) -> serde_json::Value, MissionIdRequest);
+phone_command!(mission_run_now(id: String) -> serde_json::Value, MissionIdRequest);
 // One-step Android actions (DirectActions.kt). comm/notification replies carry
 // contact candidates and notification lists, passed through untouched.
 phone_command!(device_action(action: String, value: i32, query: String, app: String, mode: String) -> ActionResponse, DeviceActionRequest);
@@ -199,6 +225,9 @@ phone_command!(notification_action(action: String, app: String, from: String, al
 // Recorded demonstrations and their replays (DemoRecorder.kt, WorkflowRunner.kt).
 phone_command!(demonstration(action: String, options: String) -> serde_json::Value, ActionOptionsRequest);
 phone_command!(workflow_run(action: String, options: String) -> serde_json::Value, ActionOptionsRequest);
+// Phone and PC as one (DeviceLink.kt, devices-v1): a hand-off notification, a file received.
+phone_command!(device_handoff(handoff_id: String, kind: String, title: String, url: String, text: String) -> serde_json::Value, DeviceHandoffRequest);
+phone_command!(device_file(op: String, transfer_id: String, offset: i64, data: String, filename: String, media_type: String, sha256: String, size: i64) -> serde_json::Value, DeviceFileRequest);
 phone_command!(identity_info() -> IdentityInfoResponse);
 phone_command!(identity_sign_auth(host_id: String, nonce: String) -> IdentitySignedResponse, IdentityAuthRequest);
 phone_command!(identity_sign_envelope(connection_nonce: String, message_type: String, task_id: String, payload_digest: String) -> IdentitySignedResponse, IdentityEnvelopeRequest);

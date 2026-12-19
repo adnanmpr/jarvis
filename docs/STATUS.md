@@ -20,6 +20,232 @@ dry-run APK of `14c753e` (2.5.6-rc.4, just before the Keenable search backup) an
 per-item results were written down, so the items in [TESTS-NEEDED.md](TESTS-NEEDED.md) stay open until they are; the
 Keenable backup itself has not run on a device.
 
+**Built 2026-12-17, never run on a device: App Atlas (MASTERPLAN idea 2).** Behind a switch, off by default (Memory ▸
+Playbooks ▸ Learn from my phone tasks ▸ App Atlas; turning it on also turns on learning from phone tasks).
+*Learning.* After a typed or spoken request that ran exactly one phone task the checker passed, the task's trace is
+compiled into a skill named for the request's shape ("send … to …"), with the request's own words as its slots. It
+starts as a candidate; nothing typed is stored. A second run that took the same path is a shadow observation, not a new
+skill. *Brink.* A skill may end on a step JARVIS asks about first (Send, Share, Post or Reply, never a pay, delete or
+sign-in, and never in a payment or bank app). Each run asks on an F4 decision (unlock required, private on the lock
+screen); after the OK it presses only if the same app, the typed words and the chosen contact's name are all still
+showing, and a skill with neither typed words nor a contact to check is never asked or pressed. A press that isn't seen
+to go through is never called sent and never counts as a verified run. *Self-healing.* A step that no longer matches is
+repaired, first by what stayed of its selector, then by the operator doing that one step at R1 (nothing pre-approved,
+any OK declined, at most 2 a run, a skill healed more than 3 times stops running). **A repair makes a model call** with
+the step's intent, which for a typing step includes the value being typed. A repaired run gives no receipt; the repair
+is kept as the next revision with no shadow record and no approval, so it earns trust again. *Shadow promotion.* While
+the switch is on, each slow run of a request a candidate fits is compared with that candidate's path; at 3 matches and
+at least 4 in 5 of the last 10, Memory ▸ Playbooks shows "Matched what you did 3 of 3 times" and a Turn on button, the
+only way a shadow record turns a skill on (3 verified test runs still work too). A mismatch lowers the score; turning
+the switch off stops skills that were turned on that way. *Running.* An instant request that fits exactly one ready
+skill runs it with no model call ("Done in 2 s, every step checked. I've done this 4 times."); if the skill is missing,
+not ready or the screen drifted, the request goes to the usual operator. Memory ▸ Playbooks lists how many skills each
+app has ("In WhatsApp, I know 2 things"). *Forget.* "Forget the messages from Priya" or "forget WhatsApp" also drops
+the App Atlas skills and traces that name that person or app (playbooks you recorded yourself stay). Not built: the
+Self-test night's Atlas checks. Device checks in [TESTS-NEEDED.md](TESTS-NEEDED.md).
+
+**Built 2026-12-17, never run on a device: reaching new features from the app.** An audit found 16 of 48 recent
+features reachable only by voice or not at all, plus two wrong bits on screen. Added: the alarm clash switch (Settings ▸
+Advanced ▸ Calendar, `alarm_clash_config`); a home "Waiting for you" card for parked sends, calls, questions and steps
+(`decision_list`, answered through `decision_answer`); a Later reminders card in the Ideas sheet with Cancel
+(`reminder_list`, dispatcher `reminder` `do: "cancel"`, which also drops the agenda row); "Not now" on a routine's ask
+notification; Forget on phone approvals and a Contact picks tab in Memory (`approval_forget` in the core); the "As
+before for …" line on the send card; Pause / Resume / Stop / What's playing under Google Cast; a conversation-mode bar
+with Turn off in the chat; a note on the "Talk to Jarvis" Quick Settings tile under Voice; an error line when the
+overnight self-test switch can't be read; "Applies when you save changes" on "Answer with JARVIS closed"; and the MCP
+card's doubled full stop. Left voice-only on purpose: forgetting from the event log, device status and hand-offs, undo.
+Phone checks are in [TESTS-NEEDED.md](TESTS-NEEDED.md).
+
+**Built 2026-12-17, never run on a device: the rest of F3 and F4.** (MASTERPLAN foundations, item 1 of what was
+left.) *Event log (F3).* Settings ▸ Devices ▸ What did I miss now has a switch per source, each off by default and each
+deleting its own entries when turned off: notifications (as before), **calls** (from the phone app's own call
+notifications, category `call` / `missed_call`, so no call-log permission; a ringing call re-posted every second counts
+once per caller per 10 minutes), **calendar** (events that started in the window, read from the calendar when the log is
+asked, so nothing runs in the background; needs calendar access), **arrivals** (getting home, from the home Wi-Fi watcher;
+needs a home network marked) and **"This"** (the words "This" read off a screen, cut to 600 characters). `what_did_i_miss`
+takes a `source`. A new tool, `forget_from_log` (app, person, words, source, hours, or everything), deletes matching
+entries and keeps a tombstone (table `forgets`, migration 2→3) so a re-posted message or the next calendar read doesn't
+bring them back; "forget" with nothing named is refused. *Decisions (F4).* A message's card has **Edit** in the app and
+on the notification (a reply box; unlock first); the new words replace the row's by compare-and-set and nothing is sent
+until Send. A phone task can now **ask a question mid-task** (`{"do":"ask"}`, at most twice, 2 or 3 options): it goes
+to a notification with a button per option and waits up to 2 minutes; a pick carries on, Cancel stops, no answer leaves
+it there. A step that needs an OK (R2) without up-front consent is asked on an **"Allow" notification** (up to 3 a task,
+2 minutes each), covering that one step; a no stops; no answer parks as before. Critical steps (R3) still always stop.
+The lock screen shows only "JARVIS needs your OK for a step in a phone task". Guesses not confirmed by the developer:
+2-minute task waits, 2 questions and 3 step OKs a task, 10-minute call bucket. **Not built:** spoken approvals (a spoken
+"send" needs speaker verification first, SECURITY M2, and a spoken answer to a question card isn't taken yet) and PC
+approvals (the Windows side is in a separate repo). Checks: JS 1697 and Rust 493 tests pass; on the JVM here
+`OperatorCoreTest` (101), `EventLogPolicyTest` and `DecisionCoreTest` (22) pass; a Room migration test
+(`JarvisLogMigrationTest`) added for the emulator job; the Android-bound Kotlin compiled in the Build APK workflow.
+
+**Built 2026-12-17, never run on a device: the background brain answers and runs with JARVIS closed.** (MASTERPLAN
+idea 1, the Background Brain, second slice.) A new switch, Settings ▸ "When JARVIS is closed" ▸ "Answer with JARVIS
+closed" (off by default, shown when WhatsApp or Telegram is on), lets the phone answer a WhatsApp or Telegram command by
+itself once the WebView has been asleep over 6 seconds, instead of posting "tap to run". A timed routine with "Run with
+JARVIS closed" whose words don't compile to a fixed plan now runs the same way at its time (its own switch is the
+consent; the new switch isn't needed). Every decision is in the Rust core (`core/src/background.rs`, domain
+`background`, over JNI): whether to claim the turn, the direct reading of simple commands (no model), the prompt for the
+model, the strict reader of the model's typed steps, the check, and the reply's honest wording. `BackgroundTurn.kt`
+only runs the steps the core passed: device switches and volume through `DirectActions.quiet*`, a timer (Clock app if
+the phone lets JARVIS start it in the background, otherwise a reminder notification), an alarm (Clock app, refused
+otherwise), a reminder (`ReminderAlarms`, added to the agenda when JARVIS next opens), the time, the day, the weather
+(`RoutineBrief.weatherNow`) and a spoken answer. A message can't open apps, send, call or read anything; a routine may end
+in one phone task, which asks "Do it" on a notification that needs the phone unlocked and starts the native operator
+with its usual risk rules (an R3 step still stops). Each turn is a task in the task store (`bg-…`, typed plan of step
+kinds only, one checkpoint per step); a failed acting step stops the rest. Without the core, late (over 30 minutes) or a
+plan the core refuses, the old notice appears. When JARVIS opens, `useBackgroundTurns` shows each turn in the chat
+marked as answered while closed, adds reminders to the agenda and marks routines run (`background_take`). Open: PC
+requests still wait for JARVIS open (the PC link lives in the WebView); the phone-task ask is its own notification, not a
+`Decisions.kt` kind yet; the Kotlin copies in `PlanCore`/`RoutePacer` are not removed. Checks: Rust tests (12 new),
+`background.test.ts`, `BackgroundCoreTest` (JVM, JNI round trip when the library loads), Build APK in CI.
+
+**Built 2026-12-17, never run on a device: Google Cast and "put this on the TV" (MASTERPLAN idea 12).** JARVIS finds
+Chromecast / Google TV / Cast TVs on the Wi-Fi (Remote PC & TV ▸ Google Cast ▸ "Find Cast devices") and casts with the
+Cast v2 protocol it speaks itself (`CastClient.kt`, no Play services): media links on the Default Media Receiver,
+YouTube through the YouTube receiver (best effort). "Put this on the TV" takes the link on the screen, the last share,
+or a QR code JARVIS made, asks "Put this on <TV>?" first (on the ADB TV too), and reports playing only from the
+device's read-back. With an ADB TV too, ADB goes first unless the Cast device is named. Tested: Rust core (cast.rs),
+TypeScript (routing, approval, read-back wording), Kotlin JVM tests against a fake Cast device. Not run: any real Cast
+device, discovery on a phone, the YouTube lounge calls, or the Gradle build (no Android SDK where it was written). The
+device checks are in [TESTS-NEEDED.md](TESTS-NEEDED.md) ("Google Cast and put this on the TV"). ARCHITECTURE §6a.
+
+**Built 2026-12-16, never run on a device: the chief of staff's first rule (MASTERPLAN idea 8).** When something on
+tomorrow's calendar starts at or before tomorrow's first alarm, JARVIS posts "Earlier start tomorrow: Mock test starts at
+7:00 tomorrow, but your first alarm is 7:15" with two buttons, "Add 6:15 alarm" and "Not needed". No model and no
+WebView: `AlarmClash.kt` reads the next Clock alarm (`AlarmManager.getNextAlarmClock`, any app's) and tomorrow's
+instances on visible calendars, and the core decides (`schedule.alarm_clash`, over JNI, with `AlarmClashCore.kt`'s Kotlin
+copy when the library can't load). It looks once an evening at 21:00 and whenever the next alarm changes between 18:00
+and 04:00, and posts each event-and-alarm pair once. Guesses, not measured: 45 minutes of lead (the masterplan's
+example), events before 04:00 ignored, the 21:00 look, the 18:00 window. Open: the button **adds** an alarm through
+Clock (`ACTION_SET_ALARM`), it can't move or delete the later one (Android offers no way to edit another app's alarm),
+and the notification stays up until the earlier time passes because the tap goes to Clock; JARVIS agenda items count
+only when calendar sync is on; needs calendar access (nothing happens without it); "Not needed" is counted but nothing
+reads the count yet; an alarm tonight before midnight hides tomorrow's first alarm. Checks: Rust tests
+(`alarm_clash.rs`), `AlarmClashCoreTest` on a plain JVM, and the Build APK workflow's Gradle compile.
+
+**Built 2026-12-16, never run on a device: hands-free with earbuds.** (MASTERPLAN idea 7, the earbuds slice.)
+Settings ▸ Voice ▸ Hands-free with earbuds (off by default). While it's on, JARVIS reads where its voice goes
+(`AudioRoute.kt`, polled through `poll_audio_route`: each device's type and a short product name, nothing else) and the
+core's new `voice` domain decides what that allows. With earbuds or a wired headset in, you can talk over a reply to
+cut it off (barge-in): the WebView mic listens while JARVIS speaks, and the moment you start, the reading stops and what
+you say becomes the next request, sent when you stop, marked "(cut in)" in the timings. With earbuds, a headset or a car,
+the mic also stays open 8 s after every spoken reply, conversation mode or not. In a car (a Bluetooth device named like
+one, or Android Auto) every request, typed or spoken, is answered in one short spoken sentence and the model is told not
+to ask for anything on screen. On the loudspeaker or a Bluetooth speaker nothing changes. A small chip beside the voice
+status (home and the assistant sheet) shows the route while the switch is on. Voice still can't approve a send
+(SECURITY M2): in the car an approval card still appears on screen, and the no-taps rule is only the model's
+instruction. **Barge-in is untuned:** the onset is a plain energy rule (3 ticks of 100 ms over three times the room
+level, after 0.5 s to learn the room), chosen without a device; how much of JARVIS's own voice the earbud or phone mic
+picks up, whether Chromium's echo cancellation helps, and whether `getUserMedia` moves Bluetooth to the headset (SCO)
+profile, dropping media quality, are all unknown. Until it hears you, the recording stays on the phone and is dropped
+when the reply ends; only the last 3 to 6 s before you cut in go with your request. Open: the earbud mic as the
+wake-word source, long-press to talk, live captions you can fix, and the realtime Live mode are not built; a car is
+told only by its name or car mode (no Bluetooth permission); the route is read every 1.5 s, only while JARVIS is on
+screen, so barge-in and the follow-up don't work with the screen off. Checks: `npm test` 1611 passed (146 files, 1
+skipped), typecheck and lint clean; core `cargo test` (432), clippy (both targets) and fmt; the plugin's Rust passed
+`cargo check` for aarch64 Android; `AudioRoute.kt` compiled against Android's API 34 jar and `AudioRouteTest` passed
+(5) in a standalone JVM harness; `PhonePlugin.kt` (the new command) only type-checked against stand-ins for Tauri's
+classes here, not compiled in Gradle.
+
+**Built 2026-12-16, never run on a device: the overnight self-test.** (MASTERPLAN idea 11, first slice.) Settings ▸
+Diagnostics has a switch under Run self-test, "Also run it overnight" (off by default). When it's on, a WorkManager job
+(charging, device idle) wakes once a night between 01:00 and 05:00 local and, only with the screen off, runs the checks
+that are safe with nobody watching and JARVIS closed (`SelfTestNight.kt`, pure parts in `SelfTestNightCore.kt`). Fifteen
+rows: the Rust core over JNI, a no-backup file round trip, the Kotlin and Rust plan readers on two known plans, app
+control, microphone, background limits, the wake word (a failure only if JARVIS last started it), background model routes
+with a readable key (no model call), and the media volume: one step down (up from the bottom, never to or from 0), set
+through a routine's own `DirectActions.quietVolume`, read back, put back and read again. Not while anything plays, a call
+is up, or the stream is muted or fixed; the original is committed first, so a process death still gets it put back on
+the next wake, unless someone moved it since. Six rows are always skipped with their reason: the torch, a timer, the
+tool dispatcher and the PC link (app only), the TV link and playbooks. The verdicts, the file and the notice are the
+core's (`setup.overnight_test`); with no core, the night is a failure, never a pass. The file is the button's shape
+(`trigger: "overnight"`, `night`), the last 7 kept in no-backup storage; the gate doesn't count it. Settings shows "Last
+night: 9 passed, 6 skipped" with the rows and Share that night. A night with a failure leaves a notification at 08:00:
+silent, hidden on the lock screen. Once a night; a night stopped partway (unplugged, picked up, process death) is recorded
+as stopped and never run again. New bridge command `self_test_nightly` (get, on, off); `start_wake_word` and
+`stop_wake_word` now note whether the wake word is wanted. Open: the torch and timer read-backs (they'd light or ring),
+the TV and PC links, Atlas skills against their anchors, replay cases, the nightly reflection, the competence ledger and
+the weekly report; WorkManager's idle constraint may never be met on some phones (not measured); the night's result isn't
+shown anywhere but Settings; the wake word row is skipped until JARVIS has started or stopped the wake word once after
+updating. Checks: `npm test` 1588 passed; typecheck and lint clean; core `cargo test` (429), clippy (both targets) and
+fmt; `SelfTestNightCoreTest`, `PlanCoreTest` and `RustCoreTest` passed in a standalone JVM harness against a host build
+of the JNI library (23 tests, 14 new), not in Gradle; `SelfTestNight.kt` type-checked with kotlinc against hand-written
+Android stubs only; the plugin's Rust `cargo check`ed for `aarch64-linux-android`. The real Android compile is the Build
+APK workflow's.
+
+**Built 2026-12-16, never run on a device: missions, a goal JARVIS checks on once a day.** (MASTERPLAN idea 4, first
+slice: read-only.) "Every evening, read the coaching group's WhatsApp messages and tell me if the timetable changed": a
+new tool, `manage_mission` (planner group), makes a mission of it: an objective, an optional "done when", a daily time
+and days, what it may read (messages from one app, chat or person, with optional keywords, from the event log; and/or
+the calendar for today and tomorrow), a last day (30 days by default, at most 90) and one model call per check. `add`
+only previews: JARVIS says what it will read and when, and what stands in the way (the message log or notification
+access off), and saves only on a yes in a later request; a yes in the same turn saves nothing. The phone owns the
+missions and their progress logs (`Missions.kt`, app-private preferences): one exact alarm for the earliest. At the
+time a WorkManager job (online) asks the Rust core over JNI whether a check is due (once a day, on its days; skipped
+and logged when over two hours late; ended after its last day), begins one task-store task per mission per day, writes
+a "started" claim to the log, reads the sources, makes one `ModelPlan.complete` call with the messages fenced and
+labelled as other people's words, reads the answer as on track, needs you or looks done plus a note, and posts it
+hidden on the lock screen (silent unless it needs you or looks done). It only reads; an answer that says JARVIS sent,
+replied, booked or changed anything is thrown away as a failed check. No model, an unreadable answer or nothing
+readable is logged as a failed check, never as progress; nothing new to read is logged without spending a call. An
+interrupted check leaves its claim, which reads "Interrupted" and is never run again. "Looks done" only nudges: only the
+user stops a mission. The Ideas sheet has a Missions card under Standing reminders: each mission's schedule, what it
+reads, its last check and log, Check now (counts as that day's check), Stop and Delete (both tap twice). Every decision
+(the request, the preview's words, due/late/ended, the prompt, the answer, the log, the notification's words, which
+mission "stop the timetable one" means) is the core's (`schedule::mission`); Kotlin keeps no copy, so without the core
+library a mission is neither saved nor checked. Open: web search (the masterplan's first source) is cut, since the
+phone has no grounded search of its own; one message filter per mission; no mail, PC or "this" sources; no editing
+(stop it and add a new one); the event log and notification access are checked when it's previewed, and a check that
+finds them off says so in its log. A review the same day fixed: a check now reads back to the start of the last check
+that judged (it read only whole days, so after a 09:00 Check now the hours to that evening were never read; a failed
+check's messages now roll into the next), a late check and the next day's overlapping no longer leave a claim behind
+to read "Interrupted", an answer saying "I’ve sent" (curly apostrophe) or "I have already replied" is caught as a
+claimed action, a message can't close the fence it's quoted in, all-day events are named by their own day west of
+UTC, and the desktop shell no longer previews a mission it can't save. Checks: core `cargo test` 442 passed (20 for
+missions), both clippy targets clean; `npm test` 1606 passed, 14 skipped; lint 0 problems; typecheck. `MissionCoreTest` (with a round trip through a host
+build of the JNI library), `RustCoreTest` and `PlanCoreTest` passed in a standalone JVM harness, not in Gradle;
+`Missions.kt` type-checked there against stubs shaped like the Android APIs. The Kotlin has not been compiled by
+Gradle (no Android SDK here): the plugin's new `mission_*` commands in `PhonePlugin.kt`, the manifest receiver and
+`Missions.kt` against the real Android libraries wait for the Build APK workflow.
+
+**Built 2026-12-16, never run against a PC: the PC's read-only tools on the phone.** (MASTERPLAN idea 12, first step,
+phone half.) The Windows side was built on 2026-12-17 in `jarvis-windows` (branch `claude/one-assistant-devices`, never run
+against this phone); with a PC that doesn't have it, the phone waits 10 seconds and says the PC didn't answer. Its contract is `contracts/pc-tools-v1` (schemas, golden
+fixtures signed by a throwaway key) and [PC-TOOLS.md](PC-TOOLS.md) says what the PC must do. Settings ▸ Devices ▸ Your
+PC ▸ "Let JARVIS use my PC's read-only tools" (off by default) asks the paired PC for its connectors' read-only tools
+over the existing link. The PC signs the listing with its pairing key; the phone verifies it natively, and the core
+drops the whole listing if any tool isn't marked read-only and refuses single tools whose name or description sounds
+like an effect (send, delete, pay, post, create…) or whose arguments are outside the supported schema subset. Settings
+lists what was offered and what was refused. The model gets one tool, `pc_tool` (list or call), only with a connected
+PC and a verified listing. Results are capped at 4,000 characters and fenced as untrusted data from the named connector;
+a timeout, a lost link or a malformed result is a failure. Open: any run against a real PC or model; no structured
+result items. (MCP on the phone, cross-device plans, "continue this on my PC" and Cast were built 2026-12-17, below.) Checks: Rust
+tests (the golden fixtures included), the client and `pc_tool` through the real dispatcher against a fake PC speaking
+the fixtures, the Settings switch, and `npm run test:contracts`.
+
+**Built 2026-12-17, never run between devices: phone and PC as one, phone half.** (MASTERPLAN idea 12, contract
+`contracts/devices-v1`, [DEVICES.md](DEVICES.md).) The Windows half is its own branch in `jarvis-windows`; with a PC that
+doesn't speak devices-v1 every act waits 10 seconds and says the PC didn't answer. Settings ▸ Devices ▸ Your PC ▸ "Let
+my phone and PC work together" (off by default, beside the read-only tools switch). The `devices` tool: `status` (the
+phone, the PC with its presence in words, the TV; asks nothing), `continue_on_pc` (a link or text; "this" is the
+request's own link or text, else a link on the screen JARVIS read, else the last shared link, else JARVIS's last reply),
+`send_to_pc` (a file JARVIS made or one attached in this chat, offered under an opaque id for 30 minutes, served chunk
+by chunk to the PC) and `get_from_pc` (by the id from the PC's `files.recent`). Each act needs the switch and the phone's
+yes (approveDeviceAct: card and F4 notification), and reports exactly what the PC answered; a silent PC is a failure.
+From the PC: a hand-off is only a notification "From your PC: <title>" (`DeviceLink.kt`, tap opens the link or copies
+the text), and a file is fetched into a temp file, checked against its SHA-256, refused by type (35 extensions, 11
+media types) and saved in Download/JARVIS under a unique name with an "<name> from your PC" notification; both only
+while the switch is on, with no prompt. `device_plan` runs at most 6 steps, checked whole by the Rust core first
+(`core/src/remote/devices.rs`), each through the dispatcher with its own gate, stopping at the first failure or no; it
+is not offered to turns from the PC, WhatsApp or Telegram. Open: any run between devices; Android 9 and older save into
+the app's own Downloads/JARVIS folder, not the public one; files from the PC arrive only while the app is open (the
+WebView drives the transfer); `tv.cast` in a plan takes a link, not a step's file; MCP on the phone and Cast. Checks:
+Rust tests (every devices-v1 golden fixture), the client against a fake PC whose every received message is checked
+against the contract's schemas, the tools through the real dispatcher, the Settings switch, `npm run test:contracts`,
+and `DeviceLinkCoreTest` (6 JVM tests, run with Gradle and Kotlin 2.0.21 outside the Android build). `DeviceLink.kt`'s
+Android part, the two new plugin commands in `PhonePlugin.kt` and the manifest entry have not been compiled (no Android
+SDK here) and wait for the Build APK workflow.
+
 **Built 2026-12-13, never run on a device: a native plan runner, and routines that run with JARVIS closed.** (MASTERPLAN
 F2 and its first win, compiled routines, with the JNI spike of the Rust core.) A timed routine's form has a new switch,
 "Run with JARVIS closed" (off by default). When it's on and every step in the routine's words is one the phone can do by
@@ -63,7 +289,7 @@ JARVIS's own are skipped. Capped at 3,000 entries, deleted after 7 days; turning
 writer is the decision router below: JARVIS's own sends and calls, verified only on the action's own result. A new
 read-only tool, `what_did_i_miss` (hours, app, person), reads it through `event_log_query`: oldest first, codes hidden,
 labelled as other people's words. It includes notifications already cleared, which `read_notifications` can't. Open: no
-other sources yet (calls, arrivals, calendar, "this"), no views beyond the one tool, no tombstones. Checks: JS and Rust
+views beyond the one tool (calls, calendar, arrivals, "This" and "forget" were added 2026-12-17, above). Checks: JS and Rust
 tests; the Kotlin compiled in the Build APK workflow; `EventLogPolicyTest` not run here.
 
 **Built 2026-12-13, never run on a device: native model calls, and a routine that briefs you.** (MASTERPLAN F1 and its
@@ -90,8 +316,22 @@ unlocks first (plus `setAuthenticationRequired` on Android 12+, and a keyguard c
 only "JARVIS needs your OK to send a message". An unanswered card no longer ends the request: after 90 s the reply says
 it's waiting on the notification, which stays answerable for 2 hours (a default not yet confirmed by the developer, as is hiding the person and words on the lock screen), runs the send with the
 WebView asleep, posts "JARVIS sent it" or why not, and is logged in the event log. Phone-task (operator) consent still
-uses the in-app card only. Open: no Edit button, no spoken or PC surface, no question decisions ("which Priya?") yet.
+uses the in-app card only. Open: no spoken or PC surface (Edit and phone-task asks were added 2026-12-17, above).
 Checks: JS tests; the Kotlin compiled in the Build APK workflow; `DecisionCoreTest` not run here.
+
+**Built 2026-12-16, never run on a device: "Which Priya?" as a question decision.** (MASTERPLAN F4 / idea 6.) "Message
+Priya" with two Priyas saved used to come back to the model as an `ambiguous` error for it to word as a question. Now it
+is a choice: a "Which Priya?" card with a button per person (up to 5) and the same question on a notification (a button
+per person when three or fewer fit, else "Open JARVIS to choose"; the lock screen shows only "JARVIS has a question for
+you"). First answer wins. Picking sends nothing: the usual Send / Cancel for that person follows, and the answer is
+remembered as before. Unanswered after 90 s, the question is parked for 2 hours: a pick on the notification then opens the
+Send / Cancel notification for that person natively, with the app closed (WhatsApp messages with words and calls only;
+otherwise it says to ask again). Guesses not yet confirmed by the developer: up to 5 people offered; the 2-hour park
+reused from sends; a late pick isn't remembered as the usual choice (the 10-minute answer window still applies).
+Open: operator questions mid-task (`OperatorCore.kt`) and routines (`PlanRunner` still fails on two matches); a spoken
+answer ("the second one") isn't taken, the chat still is. Checks: JS 1592 and Rust tests pass; the pure `DecisionCore`
+rules (`DecisionCoreTest`, 10 tests) compiled and passed outside Gradle against org.json; the Android-bound Kotlin
+(notifications, the carry-on) not compiled here.
 
 **Built 2026-12-13, never run on a device: "This", JARVIS reads the app it opens over.** (MASTERPLAN idea 3, first
 step.) The assistant gesture, the Talk tile or "Hey Jarvis" over another app now reads that app's words through the
@@ -101,17 +341,26 @@ window). JARVIS's own windows, the keyboard, the shade and password fields are l
 (`kind: "screen"`), the same path as an attached file; a tap turns it off. The words stay in memory until the sheet
 closes and are never saved: history keeps "[screen: Gmail]". A direct command said over an app ("torch on") still runs
 directly; it just isn't learned as a phrasing. Open: text only, no screenshot for image-only screens yet; without app
-control nothing is read; "that summary" from an earlier turn isn't a named thing yet. Checks: JS, Rust; the Kotlin
+control nothing is read. Checks: JS, Rust; the Kotlin
 compiled in the Build APK workflow (run on `d30ff50`); `AssistInboxTest` gained three cases (not run here: CI runs
 Kotlin unit tests only on main, dev and PRs).
+
+**Built 2026-12-16, never run on a device: "This" remembers what it read.** (MASTERPLAN idea 3, named capture.) A
+screen that a request from the sheet actually carried (chip on) is kept in memory for 30 minutes after the sheet
+closes, newest three, never saved. A later request of the user's own that points back at it ("now send that summary
+to Rohan", "reply to that email", "what you read", or "that"/"this" with the app's name; core
+`content.recall_screen`) gets it again as an "EARLIER ON SCREEN" untrusted note, named by app and minutes ago, beside
+whatever screen is live now. A bare "it"/"that" ("turn it off") doesn't recall; WhatsApp, Telegram, PC and routine
+turns never do. 30 minutes and three screens are guesses. Open: no "forget what you read" control; the history
+marker doesn't say a recall happened. Checks: JS, Rust; device check in TESTS-NEEDED.
 
 **Built 2026-12-13, never run on a device: the self-test.** (MASTERPLAN F0, first step.) Settings ▸ Diagnostics ▸ Run
 self-test runs ten checks that need nothing from the user and change nothing: the Rust core, a storage round trip, the
 Android bridge, app control, the microphone, background limits, the wake word, a provider key, one tool through the
 dispatcher (`get_time`) and the PC link. Share results saves them as JSON with the foundation ledger's keys, the counted
 ones empty and the results under `self_test`, which `scripts/foundation-gate.mjs` doesn't read: it can't stand in for live
-runs. Verdicts are the core's (`setup.self_test`). JS and Rust tests only. Open: the overnight runs, torch and timer
-read-backs and replay cases of idea 11 need F1.
+runs. Verdicts are the core's (`setup.self_test`). JS and Rust tests only. Open: torch and timer read-backs and replay
+cases of idea 11 (the overnight run is built: 2026-12-16, above).
 
 **Built 2026-12-13, never run on a device: typed intent, logged.** (MASTERPLAN F5, first step.) The `reply` tool gained
 an optional `class` (chat, normal, hard). For each request the user makes at the phone, Settings ▸ Diagnostics ▸ Typed
@@ -207,6 +456,17 @@ by a spoken request now says so at once: "On it: <the task's goal>." (cut at a c
 your PC." Typed requests and turns from WhatsApp, Telegram or the PC stay silent. Checks: `npm test` 1431 passed;
 typecheck and lint clean; core `cargo test`, clippy (both targets) and fmt. Open: the window only opens while JARVIS is
 on screen (a hidden WebView can't record), so not with the screen off.
+
+**Built 2026-12-16, never run on a device: the approval ledger and Memory ▸ Approvals.** (MASTERPLAN idea 10,
+earned trust, first step.) Every yes or no you give a Send or Call card, a phone task's up-front consent, a Send /
+Cancel notification answered away from the app, or the PC action dialog is recorded on the phone (kind, contact,
+app, where answered; never the message's words; at most 500, `memory/approvals.ts`, Rust `memory::approvals`).
+Memory ▸ Approvals lists what you usually approve, one row per kind, contact and app ("Messages to Mum on WhatsApp",
+"Always yes (14)" or "3 yes in a row"), most approvals in a row first. Read-only: nothing changes how JARVIS asks.
+A card that timed out or closed because its task ended isn't counted, nor is a notification that expired. Open:
+no way to turn a row into a rule yet (waits on F4's native approvals), no daily cap or undo window, a phone task is
+one row with no app or contact, PC actions are one row, and the list can't be cleared. Checks: `npm test` (1584
+passed), typecheck and lint clean; core `cargo test`, clippy (both targets) and fmt.
 
 **Built 2026-12-12, never run on a device: JARVIS remembers which contact you meant.** (MASTERPLAN quick win 3.)
 "Message Priya" with a Priya Shah and a Priya Mehta saved asked "which one?" every time. Once you've answered and
@@ -801,6 +1061,13 @@ allowed accounts only). Device checks in [TESTS-NEEDED.md](TESTS-NEEDED.md).
   offered only `wake_pc`, a picked Desktop or Browser agent runs on the phone, and the tool descriptions and prompt
   say a browser search is `web_search` on the phone even when the PC is on. A request naming the PC ("on my PC…")
   still gets `pc_task`. The live-model check (`npm run test:live`) has not been run.
+- The PC's read-only tools (12-16): both halves built (Windows on 12-17 in `jarvis-windows`), never run together. See
+  the entry at the top.
+- Phone and PC as one (12-17): hand-offs, files both ways and cross-device plans, phone half only, never run between
+  devices. See the entry at the top.
+- MCP servers on the phone (12-17): built, never run on a device or against a real MCP server (unit tests against a
+  fake Streamable HTTP server only). Settings ▸ Devices ▸ MCP servers; one `mcp_tool`; anything not marked read-only
+  asks first. The Kotlin change (Keystore names `mcpToken_<16 hex>`) is uncompiled. See TESTS-NEEDED.
 - "Turn on my PC" (Wake-on-LAN): the failure path is live (10-20), a successful wake never. The test laptop's Wi-Fi
   cannot wake it, and the failure advice does not cover that case.
 
@@ -828,7 +1095,8 @@ Network ADB from the phone, nothing installed on the TV (ARCHITECTURE §6a).
   it used to send several keys in one `input keyevent`).
 
 **Open**
-- A TV that changes IP is not rediscovered; pair it again.
+- A TV that changes IP is not rediscovered; pair it again. (A Cast device is: found again by its id, 2026-12-17,
+  built only.)
 
 **Measured behaviour** (keep in mind when changing `tv.ts`)
 - The phone must be able to reach the TV (same network); first connection needs the on-TV prompt.

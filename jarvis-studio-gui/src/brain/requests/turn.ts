@@ -13,11 +13,20 @@ import type { ToolCall } from "../types";
 import { makeDeps } from "./deps";
 import { undoFor } from "./undo";
 import { rememberTurn } from "./history";
-import { directChainTurn, directCommandTurn, directImageTurn, directReadTurn } from "./directPaths";
+import {
+  atlasTurn,
+  directChainTurn,
+  directCommandTurn,
+  directImageTurn,
+  directReadTurn,
+} from "./directPaths";
+import { atlasSkillFor, learnFromTurn } from "../memory/atlasSkills";
+import { atlasEnabled } from "../memory/atlas";
 import { buildTurnRequest } from "./turnContext";
 import { recordIntent } from "../intentLog";
 import { taskModelClass } from "../modelPolicy";
 import type { BrainContext, TurnOutput, TurnScope } from "./context";
+import { hasTv } from "../remote/cast";
 
 export async function turn(
   ctx: BrainContext,
@@ -38,7 +47,7 @@ export async function turn(
   // sheet, so "torch on" said there stays one: it only stops a phrasing being learned.
   const attached = Boolean(images?.length || (file && file.kind !== "screen"));
   const instant = !scope && !attached;
-  const tv = deps.tv != null;
+  const tv = hasTv(deps);
   // Phrasings learned from the model's own answers (learnedPhrasings.ts): only the user's
   // own requests on the phone use them, and teach them.
   const learned = instant ? confirmedPhrasings() : [];
@@ -58,6 +67,14 @@ export async function turn(
   const chain = instant && !direct ? directChain(text, { tv, learned }) : undefined;
   if (chain) {
     const done = await directChainTurn(ctx, chain, config, deps, text, display, request);
+    if (done) return done;
+  }
+
+  // App Atlas (behind its switch): a request in the shape of a learned phone skill runs
+  // it straight away; when it can't, the request goes on to the model and the operator.
+  const skill = instant && !direct && !chain ? atlasSkillFor(text) : undefined;
+  if (skill) {
+    const done = await atlasTurn(ctx, skill, config, deps, text, display, request);
     if (done) return done;
   }
 
@@ -111,6 +128,11 @@ export async function turn(
       ...(intent?.class ? { modelClass: intent.class } : {}),
       used: intent?.groups ?? [],
     });
+  }
+  // App Atlas: a phone task this request ran, passed by the checker, becomes a skill or
+  // one more check of the skill already learned for it. Never waited on.
+  if (instant && !file && atlasEnabled() && conversationObjective(messages) === text) {
+    void learnFromTurn(text, toolResults).catch(() => {});
   }
   // The request itself, not a "Done" that resumed an earlier one: a phrasing to learn?
   if (instant && !file && conversationObjective(messages) === text) {
@@ -169,7 +191,7 @@ export async function turn(
  * as in `turn`; it teaches none.
  */
 export function alongsideCalls(ctx: BrainContext, text: string): ToolCall[] | undefined {
-  const options = { tv: ctx.opts.tv != null, learned: confirmedPhrasings() };
+  const options = { tv: hasTv(ctx.opts), learned: confirmedPhrasings() };
   const direct = directCommand(text, options);
   if (direct) return busySafe(direct) ? [direct] : undefined;
   const chain = directChain(text, options);

@@ -36,7 +36,7 @@ const STATES: [&str; 8] = [
     "not_run",
 ];
 
-const TITLES: [(&str, &str); 55] = [
+const TITLES: [(&str, &str); 61] = [
     ("web_search", "Search the web"),
     ("read_webpage", "Read a web page"),
     ("get_weather", "Check weather"),
@@ -58,6 +58,7 @@ const TITLES: [(&str, &str); 55] = [
     ("read_notifications", "Read notifications"),
     ("act_on_notification", "Act on a notification"),
     ("what_did_i_miss", "Check what you missed"),
+    ("forget_from_log", "Forget from the event log"),
     ("read_clipboard", "Read clipboard"),
     ("read_file", "Read a file"),
     ("list_directory", "List a folder"),
@@ -66,6 +67,7 @@ const TITLES: [(&str, &str); 55] = [
     ("set_reminder", "Set a reminder"),
     ("manage_routine", "Manage a routine"),
     ("manage_standing_reminder", "Manage a standing reminder"),
+    ("manage_mission", "Manage a mission"),
     ("manage_playbook", "Manage a playbook"),
     ("remember_fact", "Remember information"),
     ("forget_fact", "Forget information"),
@@ -81,8 +83,12 @@ const TITLES: [(&str, &str); 55] = [
     ("run_workflow", "Run a learned task"),
     ("pc_task", "Run a PC task"),
     ("pc_screenshot", "Check the PC screen"),
+    ("pc_tool", "Read with a PC tool"),
+    ("mcp_tool", "Use an MCP tool"),
     ("tv_control", "Control the TV"),
     ("wake_pc", "Wake the PC"),
+    ("devices", "Use your devices"),
+    ("device_plan", "Run a plan across devices"),
     ("find_places", "Find places"),
     ("get_directions", "Get directions"),
     ("set_my_location", "Set location"),
@@ -97,7 +103,7 @@ const TITLES: [(&str, &str); 55] = [
 /// Action-spec `type` → the tool name the model knows it by: the one reverse of each tool's
 /// lowering (`ToolDef.lower`), also used for the availability gate (`availabilityForSpec`).
 /// A type missing here is shown, and gated, under its own name.
-const NAMES: [(&str, &str); 34] = [
+const NAMES: [(&str, &str); 36] = [
     ("search_web", "web_search"),
     ("weather", "get_weather"),
     ("news", "get_news"),
@@ -113,6 +119,7 @@ const NAMES: [(&str, &str); 34] = [
     ("notifications", "read_notifications"),
     ("notification_act", "act_on_notification"),
     ("missed", "what_did_i_miss"),
+    ("log_forget", "forget_from_log"),
     ("clipboard", "read_clipboard"),
     ("list_dir", "list_directory"),
     ("open_file", "open_saved_file"),
@@ -120,6 +127,7 @@ const NAMES: [(&str, &str); 34] = [
     ("reminder", "set_reminder"),
     ("routine", "manage_routine"),
     ("intent", "manage_standing_reminder"),
+    ("mission", "manage_mission"),
     ("playbook", "manage_playbook"),
     ("remember", "remember_fact"),
     ("forget", "forget_fact"),

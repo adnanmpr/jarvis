@@ -25,6 +25,10 @@ import UpdateSettings from "./UpdateSettings";
 import { IntentLogGroup, SelfTestGroup } from "./SelfTest";
 import StateMessage from "./StateMessage";
 import EventLogSettings from "./EventLogSettings";
+import PcToolsSettings from "./PcToolsSettings";
+import DeviceLinkSettings from "./DeviceLinkSettings";
+import McpSettings from "./McpSettings";
+import AlarmClashSetting from "./AlarmClashSetting";
 import GestureControls from "./GestureControls";
 import VoicePicker from "./VoicePicker";
 import { ActionRow, Field, Group, More, Toggle, WIDE_QUERY, Warn } from "./Sheet";
@@ -340,6 +344,9 @@ export default function Settings({
   onOpenHandsFree,
   pcState,
   pcVersion,
+  pcTools,
+  deviceLink,
+  mcp,
   tasks,
   onPair,
 }) {
@@ -396,6 +403,7 @@ export default function Settings({
   const [wakeWordOn, setWakeWordOn] = useState(sysInfo.wake_word !== false);
   const [ttsVoice, setTtsVoice] = useState(sysInfo.tts_voice ?? "");
   const [speechLanguages, setSpeechLanguages] = useState(sysInfo.speech_languages || "en");
+  const [handsFreeOn, setHandsFreeOn] = useState(sysInfo.hands_free === true);
   const [wakeSensitivity, setWakeSensitivity] = useState(
     normalizeWakeSensitivity(sysInfo.wake_sensitivity),
   );
@@ -439,6 +447,7 @@ export default function Settings({
   const [waAllowed, setWaAllowed] = useState(sysInfo.wa_allowed || "");
   const [telegramOn, setTelegramOn] = useState(sysInfo.telegram_on === true);
   const [telegramAllowed, setTelegramAllowed] = useState(sysInfo.telegram_allowed || "");
+  const [bgAnswer, setBgAnswer] = useState(sysInfo.bg_answer === true);
   const [telegramToken, setTelegramToken] = useState("");
   const [autopilotModel, setAutopilotModel] = useState(sysInfo.autopilot_model ?? "");
   const [autopilotThinking, setAutopilotThinking] = useState(
@@ -525,12 +534,14 @@ export default function Settings({
     if (IS_MOBILE) cfg.wake_sensitivity = wakeSensitivity;
     if (IS_MOBILE) cfg.tts_voice = ttsVoice;
     if (IS_MOBILE) cfg.speech_languages = speechLanguages;
+    if (IS_MOBILE) cfg.hands_free = handsFreeOn;
     if (IS_MOBILE) {
       cfg.pc_commands = pcCommands;
       cfg.wa_mode = waMode;
       cfg.wa_allowed = waAllowed;
       cfg.telegram_on = telegramOn;
       cfg.telegram_allowed = telegramAllowed;
+      cfg.bg_answer = bgAnswer;
       if (telegramToken.trim()) cfg.telegram_bot_token = telegramToken.trim();
     }
     // Offline-only fields — sent just for the offline edition so switching modes
@@ -1058,7 +1069,20 @@ export default function Settings({
                 {SPEECH_LANGUAGE_OPTS.find((o) => o.value === speechLanguages)?.hint}
               </p>
             </Field>
+            <Toggle
+              label="Hands-free with earbuds"
+              checked={handsFreeOn}
+              onChange={setHandsFreeOn}
+              hint="With earbuds or a headset in, talk over JARVIS to cut it off, and it listens longer after each reply. In the car, replies stay short."
+            />
             <VoicePicker value={ttsVoice} onChange={setTtsVoice} />
+            <div className="sp-field">
+              <More label="Talk from any screen">
+                Swipe down twice from the top of the screen, tap the pencil (Edit) and drag the
+                “Talk to Jarvis” tile into your Quick Settings. One tap on it opens JARVIS over the
+                app you are in, already listening. On a locked phone it asks you to unlock first.
+              </More>
+            </div>
             <div className="sp-field">
               <More>
                 Needs microphone permission. Speech-to-text uses Cloud Speech-to-Text on Vertex, or
@@ -1278,6 +1302,8 @@ export default function Settings({
         onChange={setPcCommands}
         hint="“Set an alarm on my phone”, said at the PC or sent to it on WhatsApp (also from a number you allowed there): alarms, timers, reminders, the flashlight, ringer, Do Not Disturb, volume and music. Never messages or calls anyone, and never reads the phone. JARVIS needs to be open, or recently used, to answer."
       />
+      {IS_MOBILE && <PcToolsSettings pcTools={pcTools} pcState={pcState} />}
+      {IS_MOBILE && deviceLink && <DeviceLinkSettings deviceLink={deviceLink} pcState={pcState} />}
     </Group>
   );
 
@@ -1329,7 +1355,8 @@ export default function Settings({
               with it here, give JARVIS its own number — WhatsApp Business with a second number on
               this phone works — and list your main number above. JARVIS answers only while Android
               lets it run: when it has been in the background a while, a “tap to run” notification
-              appears instead, and opening JARVIS answers it. It can set alarms, timers and
+              appears instead, and opening JARVIS answers it (or, with “Answer with JARVIS closed”
+              on, the phone answers simple requests itself). It can set alarms, timers and
               reminders, flip the phone&apos;s switches, play music and look things up — it never
               messages anyone else or reads your phone.
             </More>
@@ -1432,6 +1459,19 @@ export default function Settings({
     </Group>
   );
 
+  // Answering with JARVIS closed (BackgroundTurn.kt, MASTERPLAN idea 1): the phone plans
+  // simple requests itself, through the Rust core's strict planner. Off by default.
+  const closedGroup = IS_MOBILE && (waMode !== "off" || telegramOn) && (
+    <Group title="When JARVIS is closed">
+      <Toggle
+        label="Answer with JARVIS closed"
+        checked={bgAnswer}
+        onChange={setBgAnswer}
+        hint="When Android has paused JARVIS, the phone answers WhatsApp and Telegram requests itself instead of waiting for you to open JARVIS. It can only flip the phone's switches, set the volume, a timer, an alarm or a reminder, and tell the time, the date or the weather; anything else still waits for you. It uses your model keys, the same as a chat. Applies when you save changes."
+      />
+    </Group>
+  );
+
   const calendarPage = (
     <Group>
       <Toggle
@@ -1446,6 +1486,7 @@ export default function Settings({
         }}
         hint="Items show up in Google Calendar and on your other devices. Turn off to keep the agenda inside JARVIS."
       />
+      {IS_MOBILE && <AlarmClashSetting />}
       <div className="sp-field">
         <More label="If you decline calendar permission">
           JARVIS opens the calendar&apos;s own new-event screen instead, so you can still add the
@@ -1690,7 +1731,9 @@ export default function Settings({
           </button>
         </Field>
       </Group>
-      {IS_MOBILE && <SelfTestGroup onRun={onSelfTest} sysInfo={sysInfo} pcState={pcState} />}
+      {IS_MOBILE && (
+        <SelfTestGroup onRun={onSelfTest} sysInfo={sysInfo} pcState={pcState} onPhone />
+      )}
       {IS_MOBILE && <IntentLogGroup />}
     </>
   );
@@ -1770,7 +1813,8 @@ export default function Settings({
         title: "Voice",
         icon: "volume",
         desc: "How JARVIS sounds, wakes up and speaks up on its own.",
-        words: "wake word speech tts hey jarvis mic microphone assistant gesture digital assistant",
+        words:
+          "wake word speech tts hey jarvis mic microphone assistant gesture digital assistant earbuds headphones headset bluetooth hands-free car driving",
         value: IS_MOBILE
           ? wakeWordOn
             ? "Wake word on"
@@ -1883,7 +1927,7 @@ export default function Settings({
         icon: "phone",
         desc: "Your PC, your TV, WhatsApp, Telegram and what you missed.",
         words:
-          "pc windows whatsapp telegram bot paired remote tv television pair missed notifications log",
+          "pc windows whatsapp telegram bot paired remote tv television pair missed notifications log mcp server servers",
         value:
           waMode !== "off" && telegramOn
             ? "WhatsApp, Telegram"
@@ -1898,8 +1942,10 @@ export default function Settings({
         body: (
           <>
             {linkedPage}
+            <McpSettings mcp={mcp} />
             {whatsappGroup}
             {telegramGroup}
+            {closedGroup}
             <EventLogSettings />
           </>
         ),

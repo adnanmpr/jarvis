@@ -11,7 +11,12 @@ import {
   assistScreen,
   formatMissed,
   formatNotifications,
+  pollAudioRoute,
   redactCodes,
+  selfTestNightly,
+  alarmClashConfig,
+  decisionList,
+  reminderList,
 } from "./index";
 
 describe("Android durable cancellation polling", () => {
@@ -56,6 +61,38 @@ describe("Android durable cancellation polling", () => {
     };
     invokeMock.mockResolvedValueOnce({ ok: true, summary: "Volume is 40%.", verification });
     expect(await androidPlatform.system.setVolume(40)).toMatchObject({ ok: true, verification });
+  });
+});
+
+describe("the audio route (hands-free with earbuds)", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "window");
+  });
+
+  it("reads it from the phone, and nothing off it or when the read fails", async () => {
+    expect(await pollAudioRoute()).toBeNull(); // not in the app
+    invokeMock.mockReset();
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { __TAURI_INTERNALS__: {} },
+    });
+    invokeMock.mockResolvedValueOnce({
+      seq: 3,
+      output: { type: "bluetooth_a2dp", name: "Galaxy Buds2" },
+      input: { type: "builtin_mic" },
+      carMode: false,
+    });
+    expect(await pollAudioRoute()).toEqual({
+      seq: 3,
+      output: { type: "bluetooth_a2dp", name: "Galaxy Buds2" },
+      input: { type: "builtin_mic", name: "" },
+      carMode: false,
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith("plugin:phone|poll_audio_route", {});
+    invokeMock.mockResolvedValueOnce(null); // the desktop stub
+    expect(await pollAudioRoute()).toBeNull();
+    invokeMock.mockRejectedValueOnce(new Error("bridge unavailable"));
+    expect(await pollAudioRoute()).toBeNull();
   });
 });
 
@@ -240,6 +277,30 @@ describe("every native call sends every key Rust requires", () => {
     expect(missing).toEqual([]);
     expect(invokeMock).toHaveBeenCalledTimes(18);
   });
+
+  it("covers the overnight self-test's switch", async () => {
+    await selfTestNightly("get");
+    const [cmd, args] = invokeMock.mock.calls[0] as [string, Record<string, unknown>];
+    expect(cmd).toBe("plugin:phone|self_test_nightly");
+    expect(requiredKeys().get("self_test_nightly")).toEqual(["action"]);
+    expect(args).toEqual({ action: "get" });
+  });
+
+  it("covers the alarm clash switch and the two waiting lists", async () => {
+    await alarmClashConfig("off");
+    await decisionList();
+    await reminderList();
+    const calls = invokeMock.mock.calls as [string, Record<string, unknown>][];
+    expect(calls.map(([c]) => c)).toEqual([
+      "plugin:phone|alarm_clash_config",
+      "plugin:phone|decision_list",
+      "plugin:phone|reminder_list",
+    ]);
+    expect(requiredKeys().get("alarm_clash_config")).toEqual(["action"]);
+    expect(requiredKeys().get("decision_list")).toEqual([]);
+    expect(requiredKeys().get("reminder_list")).toEqual([]);
+    expect(calls[0][1]).toEqual({ action: "off" });
+  });
 });
 
 describe("notifications as the model reads them", () => {
@@ -334,6 +395,7 @@ describe("what did I miss (the native event log)", () => {
       app: "",
       from: "",
       limit: 60,
+      sources: "",
     });
   });
 
@@ -349,5 +411,87 @@ describe("what did I miss (the native event log)", () => {
     expect(res?.ok).toBe(true);
     expect(res?.summary).toContain("Class group");
     expect(res?.summary).toContain("Notification access is off");
+  });
+
+  it("tells calls, calendar, arrivals and screen reads apart, and hides codes in each", () => {
+    const base = { pkg: "", sender: "", verified: false, at: now - 600_000 };
+    const text = formatMissed(
+      [
+        {
+          ...base,
+          source: "call",
+          kind: "missed_call",
+          app: "Phone",
+          conversation: "Mum",
+          text: "",
+        },
+        {
+          ...base,
+          source: "calendar",
+          kind: "event",
+          app: "Calendar",
+          conversation: "Physics test",
+          text: "Room 4",
+        },
+        { ...base, source: "arrival", kind: "arrived", app: "", conversation: "", text: "" },
+        {
+          ...base,
+          source: "screen",
+          kind: "screen",
+          app: "Chrome",
+          conversation: "",
+          text: "code 123456",
+        },
+      ],
+      now - 3_600_000,
+      now,
+    );
+    expect(text).toContain("Missed call (Phone) · Mum");
+    expect(text).toContain("Calendar: Physics test (Room 4)");
+    expect(text).toContain("Arrived home");
+    expect(text).toContain("On screen in Chrome");
+    expect(text).not.toContain("123456");
+  });
+
+  it("asks for one source when one is named, and counts any switch as the log being on", async () => {
+    invokeMock.mockResolvedValueOnce({
+      ok: true,
+      summary: "",
+      enabled: false,
+      on: { calls: true },
+      access: true,
+      items: [],
+    });
+    const res = await androidPlatform.direct.missed?.(now - 3_600_000, "", "", "calls");
+    expect(res?.ok).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("plugin:phone|event_log_query", {
+      sinceMs: now - 3_600_000,
+      app: "",
+      from: "",
+      limit: 60,
+      sources: "calls",
+    });
+  });
+
+  it("forgets through the native log and passes its answer on", async () => {
+    invokeMock.mockResolvedValueOnce({ ok: true, summary: "Forgot 3 entries.", removed: 3 });
+    const res = await androidPlatform.direct.forgetLogged?.({
+      app: "WhatsApp",
+      person: "Priya",
+      about: "",
+      source: "",
+      hours: 2,
+      all: false,
+    });
+    expect(res?.ok).toBe(true);
+    expect(res?.summary).toBe("Forgot 3 entries.");
+    expect(invokeMock).toHaveBeenCalledWith("plugin:phone|event_log_forget", {
+      app: "WhatsApp",
+      person: "Priya",
+      about: "",
+      source: "",
+      hours: 2,
+      all: false,
+    });
   });
 });

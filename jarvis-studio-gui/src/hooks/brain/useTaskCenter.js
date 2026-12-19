@@ -12,6 +12,7 @@ import { APPROVAL_PROMPT_TIMEOUT_MS } from "../../brain/operator/limits";
 import { workflowTask } from "../workflowTasks";
 import { coalesced } from "./shared";
 import { collectDecisions } from "../../brain/decisions";
+import { noteApproval } from "../../brain/memory/approvals";
 import {
   ACTIVE_TASK_STATES,
   TERMINAL_TASK_STATES,
@@ -94,12 +95,49 @@ export function useTaskCenter() {
   const [phoneApproval, setPhoneApproval] = useState(null);
   const phoneApprovalResolveRef = useRef(null);
 
-  const resolvePhoneApproval = useCallback((decision) => {
+  // The open request, for the approval ledger (memory/approvals.ts).
+  const phoneApprovalRequestRef = useRef(null);
+
+  // `byUser` false: the prompt closed because its task ended, which is no answer.
+  const closePhoneApproval = useCallback((decision, byUser) => {
     const resolve = phoneApprovalResolveRef.current;
+    const request = phoneApprovalRequestRef.current;
     phoneApprovalResolveRef.current = null;
+    phoneApprovalRequestRef.current = null;
     setPhoneApproval(null);
     // Anything that isn't an explicit allow is a denial — including dismissal.
-    if (resolve) resolve(decision === "allow" || decision === "allow_task" ? decision : "deny");
+    const answer = decision === "allow" || decision === "allow_task" ? decision : "deny";
+    if (resolve && byUser && request) {
+      noteApproval({
+        kind: request.action,
+        contact: request.contact || "",
+        app: request.app || "",
+        yes: answer !== "deny",
+        via: "app",
+      });
+    }
+    if (resolve) resolve(answer);
+  }, []);
+  const resolvePhoneApproval = useCallback(
+    (decision) => closePhoneApproval(decision, true),
+    [closePhoneApproval],
+  );
+
+  // Edit on a message's card (Decisions.kt): the new words go to the native row first, so
+  // the Send that follows sends exactly what the card now shows. Never sends by itself.
+  const editPhoneApproval = useCallback(async (text) => {
+    const request = phoneApprovalRequestRef.current;
+    const router = androidPlatform.direct?.decisions;
+    if (!request?.decisionId || !router?.edit)
+      return { ok: false, summary: "Can't edit this one." };
+    const res = await router.edit(request.decisionId, text).catch(() => null);
+    if (!res?.ok) return res ?? { ok: false, summary: "Can't edit this one." };
+    const words = String(res.decision?.payload?.text ?? text);
+    if (phoneApprovalRequestRef.current === request) {
+      request.text = words;
+      setPhoneApproval((prev) => (prev ? { ...prev, text: words } : prev));
+    }
+    return res;
   }, []);
 
   const authorizePhoneAction = useCallback((request) => {
@@ -111,6 +149,7 @@ export function useTaskCenter() {
       const timer = setTimeout(() => {
         if (phoneApprovalResolveRef.current !== settle) return;
         phoneApprovalResolveRef.current = null;
+        phoneApprovalRequestRef.current = null;
         setPhoneApproval(null);
         resolve("unanswered");
       }, PROMPT_TIMEOUT_MS);
@@ -121,10 +160,25 @@ export function useTaskCenter() {
         request.decisionId && router
           ? setInterval(async () => {
               const view = await router.status(request.decisionId).catch(() => null);
-              if (!view || view.state === "open") return;
+              if (!view) return;
+              if (view.state === "open") {
+                // Edited on the notification: the card shows the words that would go.
+                const words = view.payload?.text;
+                if (
+                  typeof words === "string" &&
+                  words !== request.text &&
+                  phoneApprovalResolveRef.current === settle
+                ) {
+                  request.text = words;
+                  setPhoneApproval((prev) => (prev ? { ...prev, text: words } : prev));
+                }
+                return;
+              }
               if (phoneApprovalResolveRef.current !== settle) return;
               phoneApprovalResolveRef.current = null;
+              phoneApprovalRequestRef.current = null;
               setPhoneApproval(null);
+              // Answered on the notification: decisions.ts records it when handed over.
               settle("elsewhere");
             }, DECISION_POLL_MS)
           : null;
@@ -134,12 +188,68 @@ export function useTaskCenter() {
         resolve(decision);
       };
       phoneApprovalResolveRef.current = settle;
+      phoneApprovalRequestRef.current = request;
       setPhoneApproval({
         risk: request.risk,
         action: request.action,
         target: request.target,
         reason: request.reason,
         text: request.text,
+        // The file a send attaches (name, kind and size), so the card shows what goes.
+        ...(request.file ? { file: request.file } : {}),
+        // "as before for “Priya”": the remembered pick, so the card says why it chose.
+        ...(request.usual ? { usual: request.usual } : {}),
+        decisionId: request.decisionId,
+        // Words can be changed before the yes only where a native row holds them.
+        editable: Boolean(request.decisionId && request.action === "message" && request.text),
+      });
+    });
+  }, []);
+
+  // ── "Which Priya?" (comms.ts) ──────────────────────────────────────────────
+  // A name that matches several people is a choice on a card (and on a notification with a
+  // button per person, Decisions.kt). Picking sends nothing: the send still has its own
+  // card. Same deadline as an approval; no answer is "unanswered", never a guess.
+  const [phoneChoice, setPhoneChoice] = useState(null);
+  const phoneChoiceResolveRef = useRef(null);
+
+  const resolvePhoneChoice = useCallback((answer) => {
+    const resolve = phoneChoiceResolveRef.current;
+    phoneChoiceResolveRef.current = null;
+    setPhoneChoice(null);
+    if (resolve) resolve(Number.isInteger(answer) ? { pick: answer } : "cancel");
+  }, []);
+
+  const askPhoneChoice = useCallback((request) => {
+    // One question at a time; a second can't be shown, so it isn't answered either.
+    if (phoneChoiceResolveRef.current || phoneApprovalResolveRef.current)
+      return Promise.resolve("unanswered");
+    return new Promise((resolve) => {
+      const close = (answer) => {
+        if (phoneChoiceResolveRef.current !== settle) return;
+        phoneChoiceResolveRef.current = null;
+        setPhoneChoice(null);
+        settle(answer);
+      };
+      const timer = setTimeout(() => close("unanswered"), PROMPT_TIMEOUT_MS);
+      const router = androidPlatform.direct?.decisions;
+      const watch =
+        request.decisionId && router
+          ? setInterval(async () => {
+              const view = await router.status(request.decisionId).catch(() => null);
+              if (view && view.state !== "open") close("elsewhere");
+            }, DECISION_POLL_MS)
+          : null;
+      const settle = (answer) => {
+        clearTimeout(timer);
+        if (watch) clearInterval(watch);
+        resolve(answer);
+      };
+      phoneChoiceResolveRef.current = settle;
+      setPhoneChoice({
+        question: request.question,
+        options: request.options,
+        detail: request.detail,
       });
     });
   }, []);
@@ -174,8 +284,8 @@ export function useTaskCenter() {
   // A task that ends while an approval prompt is still open (STOP, timeout, crash)
   // must not leave the sheet stranded on screen with nothing listening behind it.
   useEffect(() => {
-    if (!phoneTaskActive && phoneApprovalResolveRef.current) resolvePhoneApproval("deny");
-  }, [phoneTaskActive, resolvePhoneApproval]);
+    if (!phoneTaskActive && phoneApprovalResolveRef.current) closePhoneApproval("deny", false);
+  }, [phoneTaskActive, closePhoneApproval]);
   const taskCenterActive = [...agentTasks, ...visibleWorkflowTasks].some((task) =>
     ACTIVE_TASK_STATES.has(task.status),
   );
@@ -351,6 +461,10 @@ export function useTaskCenter() {
     requestPhoneStop,
     phoneApproval,
     resolvePhoneApproval,
+    editPhoneApproval,
+    phoneChoice,
+    askPhoneChoice,
+    resolvePhoneChoice,
     authorizePhoneAction,
     onAgentEvent,
     phoneTaskActive,

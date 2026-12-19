@@ -10,6 +10,7 @@ import { webSpeechTTS } from "../../brain/platform/webspeech";
 import { timingLine } from "../../brain/turnTiming";
 import { fileKind, PDF_CAP, textFile } from "../../brain/attachments";
 import { screenFile } from "../../brain/assistScreen";
+import { rememberChatFile } from "../../brain/chatFiles";
 import { isOnline, publicChatError } from "../useChatActivity";
 import { chatFailure } from "../../brain/chatFailure";
 import { fileBase64, shrinkToJpeg } from "./media";
@@ -46,6 +47,7 @@ export function useChatTurns({
   beginChat,
   pushWarning,
   sendConfig,
+  handsFreeRef,
 }) {
   // While the Remote Desktop live view is open, every command (typed OR spoken)
   // is meant for the PC on screen — so it goes STRAIGHT to the desktop's own
@@ -148,6 +150,9 @@ export function useChatTurns({
         setSearchNext(false);
       }
       const sentAt = Date.now();
+      // In the car (hands-free with earbuds on, useHandsFree) every reply is kept short and
+      // speakable, typed or not, and the model is told nothing may need a look or a tap.
+      const driving = handsFreeRef?.current?.driving === true;
       phoneTaskStopRef.current = false;
       // This turn's own STOP (useTaskStops fires it): it cancels the model call in flight,
       // and the turn runs nothing new after it.
@@ -182,7 +187,12 @@ export function useChatTurns({
               display,
               photo ? [photo.slice(photo.indexOf(",") + 1)] : undefined,
               storedRef.current.agentMode === true && !display ? activeAgentRef.current : "auto",
-              { ...request, ...(voice ? { spoken: true } : {}), ...(file ? { file } : {}) },
+              {
+                ...request,
+                ...(voice || driving ? { spoken: true } : {}),
+                ...(driving ? { driving: true } : {}),
+                ...(file ? { file } : {}),
+              },
             );
         const out = await settleOrStop(work, stop.signal);
         if (out.stopped) work.catch(() => {}); // still winding down; its answer is dropped
@@ -266,6 +276,7 @@ export function useChatTurns({
       setStatus,
       storedRef,
       mutedRef,
+      handsFreeRef,
     ],
   );
 
@@ -374,6 +385,8 @@ export function useChatTurns({
   const sendUpload = useCallback(
     async (file, prompt) => {
       if (busyRef.current || !file) return;
+      // Kept in memory for 30 minutes, so "send this to my PC" can name it (devices-v1).
+      rememberChatFile(file.name || "file", file);
       const kind = fileKind(file.name || "", file.type || "");
       if (kind === "pdf" || kind === "text") {
         if (kind === "pdf" && file.size > PDF_CAP) {

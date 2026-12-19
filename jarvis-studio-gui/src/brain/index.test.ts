@@ -271,6 +271,33 @@ it("reads what was on screen beside the request, and still runs a direct command
   expect(JSON.stringify(await memory.recentChatTurns())).not.toContain("call me");
 });
 
+it("recalls a screen read earlier for a later request that points back at it", async () => {
+  const { setScreen, screenFile, clearScreen, forgetScreens } = await import("./assistScreen");
+  const memory = new PersistentStore();
+  setScreen({ app: "com.google.android.gm", label: "Gmail", text: "Rohan: meeting moved to 5" });
+  screenFile();
+  clearScreen();
+  const brain = createBrain({ getConfig: () => cfg, memory, platform: nativePlatform });
+  try {
+    runTurn.mockClear();
+    await brain.ask("now send that summary to Rohan");
+    const note = runTurn.mock.calls[0][0].find(
+      (m) => m.role === "system" && m.content.startsWith("EARLIER ON SCREEN"),
+    );
+    expect(note!.content).toContain("Rohan: meeting moved to 5");
+    // A sender over WhatsApp or the PC never saw that screen: it isn't theirs to recall.
+    runTurn.mockClear();
+    await brain.askFromPc("send that summary to Rohan", { userId: "p", replyId: "pr" });
+    expect(systemText(runTurn.mock.calls[0][0])).not.toContain("meeting moved");
+    // Nor a request that doesn't point back.
+    runTurn.mockClear();
+    await brain.ask("what's a good name for a cat?");
+    expect(systemText(runTurn.mock.calls[0][0])).not.toContain("meeting moved");
+  } finally {
+    forgetScreens();
+  }
+});
+
 describe("deterministic device commands", () => {
   it("sets absolute volume through the same dispatcher without a model or configured AI key", async () => {
     runTurn.mockClear();
@@ -1124,6 +1151,28 @@ describe("ask with a picked agent (agents.ts)", () => {
     expect(spoken.at(-2)!.content).toContain("SPOKEN REQUEST");
     expect(spoken[0]!.content).not.toContain("SPOKEN REQUEST");
     expect(JSON.stringify(runTurn.mock.calls[1]![0])).not.toContain("SPOKEN REQUEST");
+  });
+
+  it("tells the model the user is driving only on a request made in the car", async () => {
+    const memory = new PersistentStore();
+    const brain = createBrain({ getConfig: () => cfg, memory, platform: nativePlatform });
+    runTurn.mockClear();
+    await brain.ask("What's next on my calendar?", undefined, undefined, "auto", {
+      userId: "u1",
+      replyId: "r1",
+      spoken: true,
+      driving: true,
+    });
+    await brain.ask("What's next on my calendar?", undefined, undefined, "auto", {
+      userId: "u2",
+      replyId: "r2",
+      spoken: true,
+    });
+    const driving = runTurn.mock.calls[0]![0];
+    expect(driving.at(-2)!.content).toContain("DRIVING");
+    expect(driving.at(-2)!.content).toMatch(/Never ask them to read, pick or tap/);
+    expect(driving[0]!.content).not.toContain("DRIVING");
+    expect(JSON.stringify(runTurn.mock.calls[1]![0])).not.toContain("DRIVING");
   });
 
   it("sends the same system prompt for different requests, and each request's note after the history", async () => {

@@ -40,6 +40,15 @@ Paths below are relative to `jarvis-studio-gui/`. "Plugin" means
   Telegram bot (*Newer surfaces ▸ Telegram*) and the overnight memory digest, which keeps
   the user's recent words on the phone, encrypted, for one night (*Newer surfaces ▸
   Overnight memory digest*).
+- MCP servers on the phone (2026-12-17, not yet run on a phone) are the user's own, each off
+  until turned on. An address must be https, or http only to the phone's own network
+  (private IPv4, 100.64/10, localhost, Tailscale IPv6); no userinfo; redirects aren't
+  followed and the bearer token, kept in Keystore and never logged or shown back, goes only
+  to that address. A tool runs unasked only when the server marks it read-only and no effect
+  word is in its name or description; anything else asks on the card and the F4
+  notification. Results are text only, capped and fenced as untrusted data (M1 still
+  applies: the turn that reads them has the full tool set, but every send still asks). Not
+  offered to PC, WhatsApp or Telegram requests.
 - Background model calls (F1, 2026-12-13, not yet run on a phone) send no key over the
   bridge and write none anywhere new. The app syncs a keyless plan (`model_plan_sync`): each
   route's URL and headers with `{key}` in one auth header, the Keystore secret's name and a
@@ -78,16 +87,66 @@ Paths below are relative to `jarvis-studio-gui/`. "Plugin" means
   note. They stay in memory until the sheet closes and aren't saved. This widens M1: someone
   else's message on screen now reaches a full-tool turn without the user pasting it. Sends and
   calls still need approval. The self-test and the typed-intent log only read; the log keeps
-  the first 80 characters of each request on the phone until shared.
+  the first 80 characters of each request on the phone until shared. The overnight self-test
+  (2026-12-16, off by default, not yet run on a phone) runs with JARVIS closed: its one change
+  is a media-volume step it puts back (never while anything plays), it calls no model, keeps its
+  files in no-backup storage, and its notice is hidden on the lock screen.
 - Sends and calls are approved through a native decision (F4, 2026-12-13, not yet run on a phone): the Send / Cancel
   notification is answered by native code after an unlock, which the WebView can't press, and native runs exactly the
   action the row holds, once. That closes part of N4. Not all of it: the in-app card's answer still comes through the
   WebView, `comm_action` can still be called directly, and phone-task consent is still a JS dialog.
+  Since 2026-12-17 (not yet run on a phone) a phone task without up-front consent can also get an OK for one R2 step on
+  an unlock-required "Allow" notification, answered natively (R3 still always stops), and Edit changes a waiting
+  message's words by compare-and-set; `decision_edit` is callable from the WebView like `decision_answer`, so a
+  compromised WebView could change the words of a card the user then approves (the notification shows the words
+  that would go). The event log's new sources (calls, calendar, arrivals, "This") are each off by default, and
+  `forget_from_log` deletes entries and keeps only what it matched (app, person, words, span) as a tombstone.
 - The event log ("what did I miss", F3, 2026-12-13, not yet run on a phone) keeps notifications (app, chat, sender,
   text) on the phone for 7 days, only while its switch is on (off by default; off deletes them). It's app-private
   storage with backups off. Reading it sends what was asked about to the chat model, labelled as other people's words:
   the same exposure as `read_notifications` (M1), now for cleared notifications too. Nothing in the log starts an
   effect.
+- Hands-free with earbuds (2026-12-16, not yet run on a phone; off by default): while a
+  reply is read on earbuds or a wired headset, the WebView mic records, so anyone in earshot
+  who talks over the reply cuts it off and their words become a request with no "Hey
+  Jarvis" (M2, widened to the length of each reply). Until someone talks the recording stays
+  on the phone and is dropped; only the last 3 to 6 s before the cut-in go to speech-to-text.
+  The audio route JARVIS reads is each device's type and product name only, no Bluetooth
+  address and no new permission. Voice still can't approve a send or call; in the car the
+  approval stays on screen.
+- Missions (idea 4, 2026-12-16, not yet run on a phone) read with JARVIS closed: once a day, a mission's own message
+  filter over the event log (above) and/or the calendar go to the chat model, fenced and labelled as other people's
+  words (a fence marker inside them is broken, so they can't close it), for one call. Read-only by construction: the check runs no tool, its answer is only shown, an answer that says
+  JARVIS sent, replied, booked or changed anything is discarded, and "looks done" never stops a mission by itself, so
+  injected text can at most mislead a report (M1), never act. A mission is saved only after a preview the user saw in an
+  earlier request; missions and their logs (reports written from those messages) sit in app-private preferences, and
+  the notification is hidden on the lock screen. Every mission decision is the Rust core's over JNI; without the core
+  nothing is saved or checked.
+- The PC's read-only tools (idea 12, 2026-12-16, phone half; never run against a PC; the
+  Windows side built 2026-12-17, not yet run with the phone) are a new trust boundary, off until Settings ▸ Devices ▸ Your PC
+  turns them on. The phone takes a tool listing only when it verifies against the host key
+  pinned at pairing, was signed within 10 minutes, answers this phone's request and holds
+  only tools marked read-only; single tools whose name or description reads like an effect,
+  or whose argument schema isn't the supported subset, are refused (`core/src/remote/pc_tools.rs`).
+  Arguments are checked before anything is sent. What comes back (mail text, other people's
+  words) is capped at 4,000 characters and fenced as untrusted data from the named connector,
+  and the PC's own descriptions stay out of the tool palette: they come back fenced from
+  `list`. This widens M1: someone else's email can now reach a full-tool turn without the user
+  pasting it, so sends and calls still need approval. The read-only promise rests on the paired
+  PC's honesty: a compromised PC that signs a lying listing could run whatever it likes behind
+  a read-only name, but it could already run PC tasks.
+- Phone and PC as one (idea 12, 2026-12-17, phone half; never run between devices) is off
+  until "Let my phone and PC work together" turns it on, and rides only the paired, signed
+  link. Every act from the phone (a link or text handed over, a file sent or fetched, each
+  acting step of a plan) waits for the phone's yes (card and F4 notification). From the PC,
+  a link or text is only a notification the user taps, never opened by itself; a file is
+  taken with no prompt while the switch is on, which lets a compromised PC drop files of up
+  to 50 MB into Download/JARVIS, but never an app, installer, script or disk image (35
+  extensions and 11 media types refused by the core and again natively), never under a
+  path, and never kept unless its SHA-256 matches. The phone serves a file only by the
+  opaque id it registered for that send (30 minutes), never by path. Text that a hand-off
+  or the screen carries is data: only a link is taken from the screen. `device_plan` is not
+  offered to turns from the PC, WhatsApp or Telegram (M1).
 - No open finding is rated Critical or High. That is a judgement from reading code, not a
   test result.
 
@@ -101,8 +160,9 @@ marks it as data, notification text is labelled and codes redacted, sends and ca
 approval, and the operator applies R0–R3 rules (`OperatorCore.kt`). A file the user
 attaches (PDF or text) arrives in its own note labelled untrusted data, never as the request,
 and isn't kept in history (`attachments.ts`); so does what was on screen when the assistant
-sheet opened ("This", kind `screen`, on by default, a chip turns it off); the turn still has
-the full tool set. None of
+sheet opened ("This", kind `screen`, on by default, a chip turns it off); and so does what
+the paired PC's read-only tools return (`pc_tool`, fenced as data from the PC's connector,
+off by default); the turn still has the full tool set. None of
 that stops a model from being steered into a low-risk action. There is no allow-list of
 drivable apps.
 
@@ -151,7 +211,9 @@ phone without a SIM; showing the E.164 number in the approval is the better fix 
 ### M2 — Anyone in earshot can command JARVIS (Medium)
 
 The wake word has no speaker verification. The transcript check confirms that "Hey Jarvis"
-was said, not who said it. Actions that need an on-screen approval still need it.
+was said, not who said it. Actions that need an on-screen approval still need it. With
+hands-free with earbuds on, talking over a reply on earbuds is a request too, no wake word
+needed, from whoever talks (2026-12-16).
 
 ### M3 — QR text goes to a third party (Low)
 
@@ -298,6 +360,22 @@ Deliberate decisions, kept here so they are not mistaken for oversights.
   tapped) unless it's R0/R1; the row must also be the only one with that id saying those
   words. Enter is replayed only in a field named like a search box, because Enter in a
   chat box sends. Both checks rest on English words, like N5.
+- **App Atlas (2026-12-17, not yet run on a phone).** Off by default. Learned skills may
+  end on one *brink* step (Send, Share, Post, Reply; one list, `memory::atlas::BRINK`),
+  never on a pay, delete, install, sign-in, password, OTP or call word (`NEVER_BRINK`) and
+  never in a payment, bank or wallet app (`MONEY_APPS`). Each run reaches the brink and
+  stops: the user's OK comes only from an F4 decision (unlock required,
+  `VISIBILITY_PRIVATE` on the lock screen); nothing in JS can approve it. After the OK the
+  step is found again and pressed only if the same app, the typed words and the chosen
+  contact's name in the chat are still on screen; a skill with nothing to tie it to one
+  chat is never asked or pressed. Screen text, a notification or the model can't press a
+  brink. A repair (self-healing) runs at R1 with every OK declined, so it can't learn a
+  consequential step, and a repaired skill starts a new revision with no approval. Shadow
+  observations store only "matched / didn't" per revision, never screen text; a shadow
+  record makes a skill only *promotable*, and only the Turn on tap in Memory ▸ Playbooks
+  (`approveFromShadow`, no tool or command reaches it) turns it on. Typed message words
+  are never stored in a skill; they come from the request each time. Skills live in the
+  procedural store, on the phone, and "forget" drops those naming a forgotten person or app.
 
 ### TV control (network ADB)
 
@@ -311,6 +389,34 @@ Deliberate decisions, kept here so they are not mistaken for oversights.
 - Reach is the home LAN, or the user's tailnet if they put Tailscale on the TV.
 - To undo: turn off USB debugging on the TV and revoke its debugging authorisations.
 
+### Google Cast (added 2026-12-17)
+
+- **A trust-all TLS socket, on purpose and fenced.** Cast devices present a self-signed
+  certificate that no CA vouches for, so the Cast v2 socket (`TlsCastWire` in
+  `CastClient.kt`) uses a TrustManager that accepts any certificate and does no hostname
+  check. It is created for that one socket only (its own `SSLContext`, never the default
+  one), and `TlsCastWire.open` refuses any address that isn't a **literal** private-LAN IP
+  (10/8, 172.16/12, 192.168/16, 169.254/16, fe80::/10, fc00::/7; `CastProtocol.isPrivateLan`).
+  No hostname is resolved, so DNS can't point it elsewhere, and no Tailscale (100.64/10) or
+  public address is reachable this way. Discovery drops any device outside those ranges
+  too.
+- **What that leaves.** Someone on the same Wi-Fi can impersonate a Cast device (answer on
+  8009, or advertise `_googlecast._tcp`). They would see the link being cast (which the user
+  chose to show on a TV) and can lie about what is playing, so a read-back from a spoofed
+  device is only as good as the network. They get nothing else: the socket carries no
+  credentials, and the phone sends only `connection`, `heartbeat`, `receiver` and `media`
+  messages it builds itself.
+- **Device text is untrusted.** Names, app names and titles from the device are stripped of
+  control characters and capped on both sides (`CastProtocol.clean`, `platform/cast.ts`),
+  and are shown as data. The chosen device is stored as id, name, model and literal address
+  (`sanitizeCastConfig`).
+- **YouTube.** Casting a YouTube video calls YouTube's lounge API over HTTPS (normal
+  certificate checks) with the screen id the TV gave; no Google account is involved.
+- **"This" reads untrusted text.** Only an http(s) link is taken out of the screen text or a
+  share; nothing else in it reaches the TV or a model turn from this path. Every cast, on
+  either TV, needs the device approval ("Put this on <TV>?") first, and a no sends nothing.
+- To undo: Remote PC & TV ▸ Google Cast ▸ Forget this Cast device.
+
 ### WhatsApp commands and requests from the PC
 
 - WhatsApp is off until turned on. A command must come from a one-to-one chat whose displayed
@@ -323,6 +429,15 @@ Deliberate decisions, kept here so they are not mistaken for oversights.
   removals are mirrored to the calendar when sync is on), and ask for news, web searches,
   weather, places and directions, whose answers can reveal roughly where the phone is.
   List only people you trust with that.
+- With "Answer with JARVIS closed" on (off by default; 2026-12-17, not yet run on a phone),
+  the phone answers a listed contact's WhatsApp or Telegram command by itself while JARVIS is
+  asleep. The Rust core reads the model's typed steps strictly and refuses the whole turn on
+  any unknown step; a message may only switch device settings and volume, set a timer, alarm
+  or reminder, and ask for the time, the day or the weather. It cannot open apps, send, call
+  or read anything, so the reach is narrower than an open-app turn. A routine running this way
+  may end in one phone task, which waits for "Do it" on a notification that needs the phone
+  unlocked; the operator's risk rules still apply and an R3 step still stops. Lock screens show
+  no words, and the task store keeps step kinds, not text.
 - PC requests arrive over the signed link and can be turned off in Settings.
 - Over the same link, `memory.sync` merges facts and routines with the PC, so the paired PC
   is trusted with what later reaches the model.

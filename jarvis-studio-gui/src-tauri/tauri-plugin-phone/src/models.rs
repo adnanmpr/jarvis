@@ -3,6 +3,35 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppUpdateRequest { pub action: String, pub options: String }
 
+/// A hand-off from the paired PC, shown as a notification the user taps (DeviceLink.kt,
+/// devices-v1): its tap opens the http(s) `url`, or copies the `text`. Never opened by itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceHandoffRequest {
+    pub handoff_id: String,
+    pub kind: String,
+    pub title: String,
+    pub url: String,
+    pub text: String,
+}
+
+/// A file arriving from the paired PC (DeviceLink.kt, devices-v1), one step at a time:
+/// `begin` a temp file, `append` one base64 chunk at `offset`, `finish` (size and SHA-256
+/// checked, then saved under a unique name in Download/JARVIS, with a notification), or
+/// `abort`. The name is the receiver's own: never a path.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceFileRequest {
+    pub op: String,
+    pub transfer_id: String,
+    pub offset: i64,
+    pub data: String,
+    pub filename: String,
+    pub media_type: String,
+    pub sha256: String,
+    pub size: i64,
+}
+
 /// A command with a verb and JSON options (`demonstration`, `workflow_run`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActionOptionsRequest { pub action: String, pub options: String }
@@ -23,6 +52,20 @@ pub struct HealthStatusResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthExportRequest { pub diagnostics_json: String }
+
+/// The overnight self-test's switch (SelfTestNight.kt): get, on or off.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfTestNightlyRequest {
+    pub action: String,
+}
+
+/// The alarm clash warning's switch (AlarmClash.kt): get, on or off.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlarmClashConfigRequest {
+    pub action: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArtifactRequest { pub action: String, pub name: String, pub content: String }
@@ -503,7 +546,8 @@ pub struct IntentFiresRequest {
 }
 
 /// Open a native decision (Decisions.kt): a Send / Cancel notification for a message or
-/// call. `payload_json` is exactly the comm_action arguments the user approves.
+/// call (`payload_json` is exactly the comm_action arguments the user approves), or a
+/// "which one?" question with a button per person (kind "question").
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionOpenRequest {
@@ -513,7 +557,8 @@ pub struct DecisionOpenRequest {
     pub payload_json: String,
 }
 
-/// The in-app card's answer to a decision ("send" or "cancel").
+/// The in-app card's answer to a decision ("send" or "cancel"; a question's "pick:N",
+/// "cancel" or "park").
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionAnswerRequest {
@@ -533,6 +578,28 @@ pub struct DecisionStatusRequest {
 #[serde(rename_all = "camelCase")]
 pub struct EventLogConfigRequest {
     pub action: String,
+    /// Which switch: notifications, calls, calendar, arrivals or screen.
+    pub source: String,
+}
+
+/// "Forget": delete matching entries from the event log and keep them from coming back.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventLogForgetRequest {
+    pub app: String,
+    pub person: String,
+    pub about: String,
+    pub source: String,
+    pub hours: i32,
+    pub all: bool,
+}
+
+/// The in-app card's Edit: an open message's new words (never sends).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionEditRequest {
+    pub id: String,
+    pub text: String,
 }
 
 /// Logged events since a moment, newest first, for an app and a person (read only).
@@ -543,6 +610,23 @@ pub struct EventLogQueryRequest {
     pub app: String,
     pub from: String,
     pub limit: i32,
+    /// A comma list of sources to read; "" = every source.
+    pub sources: String,
+}
+
+/// A new mission for Missions.kt: its JSON, built and checked by the core
+/// (`schedule.mission_check`); native checks it again (`schedule.mission_valid`) over JNI.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionSaveRequest {
+    pub mission_json: String,
+}
+
+/// One mission, by its `ms-…` id (stop, delete, check now).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionIdRequest {
+    pub id: String,
 }
 
 /// Tonight's memory-digest call for OvernightDigest.kt: run between `start` and `end`
@@ -593,6 +677,44 @@ pub struct ShareResponse {
     pub boot: i64,
 }
 
+/// Look for Cast devices on the network for about `timeout_ms` (CastDiscovery.kt).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CastDiscoverRequest {
+    pub timeout_ms: i32,
+}
+
+/// One Cast device (its home-network address and Cast port, 8009).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CastTargetRequest {
+    pub host: String,
+    pub port: i32,
+}
+
+/// Play a link on a Cast device (CastClient.play): `receiver` is `media` (the Default
+/// Media Receiver, with `content_type` and `kind`) or `youtube` (with `video_id`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CastPlayRequest {
+    pub host: String,
+    pub port: i32,
+    pub receiver: String,
+    pub url: String,
+    pub content_type: String,
+    pub video_id: String,
+    pub title: String,
+    pub start_s: i32,
+    pub kind: String,
+}
+
+/// Pause or resume (`action`: `pause` / `play`) on a Cast device (CastClient.media).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CastMediaRequest {
+    pub host: String,
+    pub port: i32,
+    pub action: String,
+}
+
 /// A screenshot of the TV at `host` (TvAdb.capture).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TvCaptureRequest {
@@ -613,6 +735,19 @@ pub struct CompanionConfigRequest {
     pub enabled: bool,
     pub shell: String,
     pub eye: String,
+}
+
+/// Settings ▸ "Answer with JARVIS closed" (off by default), the WhatsApp mode ("off",
+/// "pc_off", "always") and whether the PC is online, for the background turn
+/// (BackgroundTurn.kt) to decide with while the WebView is paused.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackgroundConfigRequest {
+    #[serde(rename = "answerClosed")]
+    pub answer_closed: bool,
+    #[serde(rename = "whatsappMode")]
+    pub whatsapp_mode: String,
+    #[serde(rename = "pcOnline")]
+    pub pc_online: bool,
 }
 
 /// WhatsApp on the phone (WhatsAppInbox.kt): on/off and the contacts that may command

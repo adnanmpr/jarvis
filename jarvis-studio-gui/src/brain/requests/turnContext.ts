@@ -27,9 +27,11 @@ import { skillPromptFor } from "../skillStore";
 import { intentNote } from "../schedule/intents";
 import { conversationObjective, withToolTrace } from "../conversation";
 import { fileNote } from "../attachments";
+import { earlierScreenNote } from "../assistScreen";
 import type { ChatRequestContext } from "../index";
 import { buildSystemPrompt, userContext } from "./systemPrompt";
 import type { BrainContext, TurnScope } from "./context";
+import { hasTv } from "../remote/cast";
 
 /** Past turns sent with each chat request (storage keeps more). */
 const SENT_HISTORY_TURNS = 12;
@@ -38,6 +40,12 @@ const SENT_HISTORY_TURNS = 12;
 const SPOKEN_REQUEST =
   "\n\nSPOKEN REQUEST\nThe user said this aloud and will hear your reply. Keep it to one or two natural " +
   "sentences unless they ask for detail; no lists, tables or headings.";
+
+// Hands-free with earbuds in the car (core `voice.hands_free`, `driving`).
+const DRIVING =
+  "\n\nDRIVING\nThe user is driving and can't look at or touch the screen. Answer in one short spoken " +
+  "sentence. Never ask them to read, pick or tap anything on screen. If something still needs their OK on " +
+  "the screen, say so in a few words; don't promise when it will happen.";
 
 const CONVERSATION_CONTEXT =
   "\n\nCONVERSATION CONTEXT\nThis is the same ongoing chat, including when the user picks another local agent. " +
@@ -59,6 +67,15 @@ export interface TurnRequest {
    *  the word lists decided, for the intent log (intentLog.ts). */
   cued: string[];
   recent: string[];
+}
+
+/** The earlier-screen note, or none; a core failure only loses the note, never the turn. */
+function recallScreen(text: string, file: ChatRequestContext["file"]): string | undefined {
+  try {
+    return earlierScreenNote(text, file?.kind === "screen" ? file.text : undefined);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function buildTurnRequest(
@@ -95,7 +112,9 @@ export async function buildTurnRequest(
     // A PC that isn't connected gets no task — unless the request names it ("turn on my
     // PC and open Notepad"), which can wake it (wake_pc) and then run there.
     pcOnline: pc === "online" || (pc === "offline" && (namesPc(text) || namesPc(objective))),
-    tvPaired: deps.tv != null,
+    pcTools: deps.remote?.tools?.available() ?? [],
+    tvPaired: hasTv(deps),
+    mcpServers: deps.mcp?.palette() ?? [],
     availability,
     imagesAvailable: routesFor(config, "smart", true).some(
       (route) => !isCompatProvider(route.provider),
@@ -112,10 +131,15 @@ export async function buildTurnRequest(
   // A standing reminder waiting for these words (or this routine) fires now: counted
   // once, here, for the user's own requests only, never a scoped one (WhatsApp, the PC).
   const reminders = scope ? "" : intentNote(text, request?.routine ?? null);
+  // "Now send that summary to Rohan": a screen read earlier ("This", assistScreen.ts), for
+  // the user's own requests only. Never a scoped turn (WhatsApp, the PC, a helper), whose
+  // sender didn't see that screen, nor a routine's steps.
+  const earlier = scope || request?.routine ? undefined : recallScreen(text, file);
   const requestNote = (
     (facts.length ? `\n\n${userContext(facts)}` : "") +
     (reminders ? `\n\n${reminders}` : "") +
     (request?.spoken && !config.conversationMode ? SPOKEN_REQUEST : "") +
+    (request?.driving ? DRIVING : "") +
     (objective !== text
       ? `\n\nPENDING SETUP REQUEST\n${JSON.stringify({ objective, follow_up: text })}\nCheck this original objective against new tool evidence; the acknowledgment alone proves no phone action.`
       : "") +
@@ -134,7 +158,7 @@ export async function buildTurnRequest(
     {
       role: "system",
       content:
-        buildSystemPrompt(config, [], pc, deps.tv != null, !!scope) +
+        buildSystemPrompt(config, [], pc, hasTv(deps), !!scope) +
         (history.length ? CONVERSATION_CONTEXT : ""),
     },
     ...withToolTrace(history, tools),
@@ -156,6 +180,7 @@ export async function buildTurnRequest(
       : []),
     // The file's own note, before the request: the last user message stays the user's
     // words, which is what the objective, the palette and every claim check read.
+    ...(earlier ? [{ role: "system" as const, content: earlier }] : []),
     ...(file ? [{ role: "system" as const, content: fileNote(file) }] : []),
     ...(requestNote ? [{ role: "system" as const, content: requestNote }] : []),
     {

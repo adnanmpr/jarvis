@@ -27,14 +27,17 @@ import {
   taskProgress,
 } from "../toolActivity";
 import { hasSideEffect, informationOnly } from "./operations";
+import { noteMade } from "../remote/cast";
 import { type DispatchDeps, type Handler, notReady } from "./handlers/shared";
 import { approved } from "../operator/controller";
 import * as agents from "./handlers/agents";
 import * as comms from "./handlers/comms";
 import * as device from "./handlers/device";
+import * as devices from "./handlers/devices";
 import * as files from "./handlers/files";
 import * as info from "./handlers/info";
 import * as iface from "./handlers/interface";
+import * as mcp from "./handlers/mcp";
 import * as memory from "./handlers/memory";
 import * as pc from "./handlers/pc";
 import * as phone from "./handlers/phone";
@@ -98,6 +101,16 @@ export async function dispatch(spec: ActionSpec, deps: DispatchDeps): Promise<To
               },
             }
           : {}),
+        ...(deps.askPhoneChoice
+          ? {
+              askPhoneChoice: async (request) => {
+                emitToolActivity(deps.onToolActivity, activity, "waiting_for_approval");
+                const answer = await deps.askPhoneChoice!(request);
+                emitToolActivity(deps.onToolActivity, activity, "running");
+                return answer;
+              },
+            }
+          : {}),
       });
     }
     if (result.ok && result.verification) {
@@ -107,6 +120,8 @@ export async function dispatch(spec: ActionSpec, deps: DispatchDeps): Promise<To
     }
     finishToolActivity(deps.onToolActivity, activity, result, started, ran);
     try {
+      // "Put this on the TV" can mean the picture or media JARVIS just made (remote/cast.ts).
+      noteMade(spec, result);
       deps.onDispatched?.(spec, result);
     } catch {
       /* Display observers must never fail the action they observe. */
@@ -166,6 +181,7 @@ const ROUTES: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ["play_media", device.playMedia],
   ["notifications", device.notifications],
   ["missed", device.missed],
+  ["log_forget", device.logForget],
   ["notification_act", device.notificationAct],
   // Files
   ["open_file", files.openFile],
@@ -182,6 +198,7 @@ const ROUTES: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ["reminder", schedule.reminder],
   ["routine", schedule.routine],
   ["intent", schedule.intent],
+  ["mission", schedule.mission],
   // Messages and calls (approval-gated)
   ["message", comms.comm],
   ["call", comms.comm],
@@ -191,9 +208,15 @@ const ROUTES: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ["open_a11y_settings", phone.openA11ySettings],
   // Remote-control the PC
   ["pc_task", pc.pcTask],
+  ["pc_tool", pc.pcTool],
   ["wake_pc", pc.wakePc],
   // The user's TV (network ADB)
   ["tv_control", tv.tvControl],
+  // Phone, PC and TV as one (devices-v1)
+  ["devices", devices.devicesTool],
+  ["device_plan", devices.devicePlan],
+  // The user's MCP servers (remote/mcp.ts)
+  ["mcp_tool", mcp.mcpTool],
 ]);
 
 /** The spec types that have a handler: names only, never another way to run one
@@ -207,5 +230,20 @@ export const ROUTED_TYPES: ReadonlySet<string> = new Set(ROUTES.keys());
 async function dispatchInner(spec: ActionSpec, deps: DispatchDeps): Promise<ToolResult> {
   const handler = ROUTES.get(spec.type);
   if (!handler) return notReady(`'${spec.type}' is not implemented in the scaffold yet.`);
+  if (spec.type === "device_plan") {
+    // A plan's steps come back through dispatch() itself, each its own activity row and
+    // operation, so none of them goes around the chokepoint. A step is never a plan.
+    const { toolActivity: _parent, ...rest } = deps;
+    void _parent;
+    return handler(spec, {
+      ...deps,
+      dispatchStep: (step, n) =>
+        dispatch(step, {
+          ...rest,
+          dispatchStep: undefined,
+          ...(deps.operationId ? { operationId: `${deps.operationId}_step${n}` } : {}),
+        }),
+    });
+  }
   return handler(spec, deps);
 }

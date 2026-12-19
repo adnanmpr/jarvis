@@ -62,6 +62,12 @@ impl<R: Runtime> Phone<R> {
         Ok(HealthStatusResponse::default())
     }
     unavailable_command!(health_export(HealthExportRequest));
+    pub fn self_test_nightly(&self, _p: SelfTestNightlyRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "The overnight self-test is only on Android.", "enabled": false, "nights": [] }))
+    }
+    pub fn alarm_clash_config(&self, _p: AlarmClashConfigRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "The alarm clash warning is only on Android.", "enabled": false }))
+    }
     pub fn artifact_action(&self, _p: ArtifactRequest) -> crate::Result<ArtifactResponse> {
         let off = unavailable();
         Ok(ArtifactResponse { ok: false, summary: off.summary, code: off.code, path: None, name: None, bytes: None })
@@ -101,6 +107,9 @@ impl<R: Runtime> Phone<R> {
     unavailable_command!(stop_speaking());
     pub fn poll_speaking(&self) -> crate::Result<crate::models::SpeakingStateResponse> {
         Ok(crate::models::SpeakingStateResponse { speaking: false })
+    }
+    pub fn poll_audio_route(&self) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::Value::Null)
     }
     pub fn list_voices(&self) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "voices": [] }))
@@ -236,6 +245,21 @@ impl<R: Runtime> Phone<R> {
     pub fn tv_capture(&self, _p: TvCaptureRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "Seeing the TV is only available on Android." }))
     }
+    pub fn cast_discover(&self, _p: CastDiscoverRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "devices": [], "summary": "Finding Cast devices is only available on Android." }))
+    }
+    pub fn cast_play(&self, _p: CastPlayRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "error": "not_on_device", "summary": "Casting is only available on Android." }))
+    }
+    pub fn cast_status(&self, _p: CastTargetRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "error": "not_on_device", "summary": "Casting is only available on Android." }))
+    }
+    pub fn cast_stop(&self, _p: CastTargetRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "error": "not_on_device", "summary": "Casting is only available on Android." }))
+    }
+    pub fn cast_media(&self, _p: CastMediaRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "error": "not_on_device", "summary": "Casting is only available on Android." }))
+    }
     pub fn media_now(&self) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "Reading what's playing is only available on Android." }))
     }
@@ -250,6 +274,9 @@ impl<R: Runtime> Phone<R> {
     }
     pub fn reminder_cancel(&self, _p: ReminderCancelRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "Reminders on a later day are only available on Android.", "cancelled": false }))
+    }
+    pub fn reminder_list(&self) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": true, "summary": "listed", "reminders": [] }))
     }
     pub fn intents_sync(&self, _p: IntentsSyncRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "Standing reminders for getting home or a message are only available on Android.", "homes": 0, "access": false }))
@@ -272,6 +299,12 @@ impl<R: Runtime> Phone<R> {
     pub fn event_log_config(&self, _p: EventLogConfigRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "The event log is only on Android.", "enabled": false, "access": false, "count": 0 }))
     }
+    pub fn event_log_forget(&self, _p: EventLogForgetRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "The event log is only on Android.", "removed": 0 }))
+    }
+    pub fn decision_edit(&self, _p: DecisionEditRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Approvals from a notification are only on Android." }))
+    }
     pub fn decision_open(&self, _p: DecisionOpenRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "Approvals from a notification are only on Android.", "id": "" }))
     }
@@ -284,8 +317,32 @@ impl<R: Runtime> Phone<R> {
     pub fn decision_take(&self) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": true, "summary": "taken", "decisions": [] }))
     }
+    pub fn decision_list(&self) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": true, "summary": "listed", "decisions": [] }))
+    }
     pub fn plan_take(&self) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": true, "summary": "taken", "runs": [] }))
+    }
+    pub fn background_config(&self, _p: BackgroundConfigRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Answering with JARVIS closed is only available on Android." }))
+    }
+    pub fn background_take(&self) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": true, "summary": "taken", "turns": [] }))
+    }
+    pub fn mission_save(&self, _p: MissionSaveRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Missions only run on Android." }))
+    }
+    pub fn mission_list(&self) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Missions only run on Android.", "missions": [] }))
+    }
+    pub fn mission_stop(&self, _p: MissionIdRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Missions only run on Android." }))
+    }
+    pub fn mission_delete(&self, _p: MissionIdRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Missions only run on Android." }))
+    }
+    pub fn mission_run_now(&self, _p: MissionIdRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Missions only run on Android." }))
     }
     unavailable_command!(companion_config(CompanionConfigRequest));
     pub fn whatsapp_config(&self, _p: WhatsAppConfigRequest) -> crate::Result<serde_json::Value> {
@@ -342,6 +399,12 @@ impl<R: Runtime> Phone<R> {
     }
     pub fn workflow_run(&self, _p: ActionOptionsRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "Replaying a learned task is only available on Android.", "code": "not_on_device" }))
+    }
+    pub fn device_handoff(&self, _p: DeviceHandoffRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Hand-offs from the PC are only shown on Android.", "code": "not_on_device" }))
+    }
+    pub fn device_file(&self, _p: DeviceFileRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Files from the PC are only saved on Android.", "code": "not_on_device" }))
     }
     pub fn identity_info(&self) -> crate::Result<IdentityInfoResponse> {
         Ok(IdentityInfoResponse {

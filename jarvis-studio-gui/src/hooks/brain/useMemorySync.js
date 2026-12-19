@@ -1,5 +1,6 @@
 /* The keyword memory store (memory/store.ts) as the user sees and shares it: the
- * Memory view (facts, playbooks, saved chats, learned phrasings — remember/forget), one memory with the
+ * Memory view (facts, playbooks, saved chats, learned phrasings, remembered contact picks and
+ * the approvals list — remember/forget), one memory with the
  * paired PC (memory/sync.ts ↔ desktop memory_sync.py), and the nightly digest
  * (memory/digest.ts). Not the vector store or procedural learning (CLAUDE.md rule 8),
  * though playbooks are listed and forgotten from here. */
@@ -9,11 +10,17 @@ import { readJson, writeJson } from "../../brain/memory/store";
 import { applyRemote, localChanges } from "../../brain/memory/sync";
 import { digestDue, runDigest } from "../../brain/memory/digest";
 import { armOvernight, collectOvernight, overnightNight } from "../../brain/memory/overnight";
-import { listPlaybooks, removePlaybook } from "../../brain/memory/proceduralLearning";
+import {
+  atlasReadiness,
+  listPlaybooks,
+  removePlaybook,
+} from "../../brain/memory/proceduralLearning";
 import { qualifyingSuccesses } from "../../brain/memory/proceduralValidation";
 import { describeWorkflow } from "../../brain/memory/demonstration";
 import { CONFIRMATIONS, forgetPhrasing, listPhrasings } from "../../brain/learnedPhrasings";
 import { directStep } from "../../brain/directCommands";
+import { forgetApproval, usualApprovals } from "../../brain/memory/approvals";
+import { forgetContactChoice, listContactChoices } from "../../brain/memory/contactChoices";
 import { syncRoutineAlarms, wantsBriefing } from "../../brain/schedule/routines";
 import { briefingPlace, syncModelPlan } from "../../brain/operator/modelPlan";
 import { benchFromNative } from "../../brain/ask";
@@ -63,6 +70,11 @@ export function useMemorySync({
         // What promotion counts: this revision, this app version range.
         verified: p.app ? qualifyingSuccesses(p).length : 0,
         runnable: Boolean(p.app && p.procedure.length),
+        // App Atlas: the request a skill learned from a phone task answers, the step it
+        // asks about first, and its shadow record ("matched you 4 of 5 times").
+        template: p.atlas?.template || "",
+        brink: p.brink?.label || "",
+        atlas: p.atlas?.template ? atlasReadiness(p) : null,
         ts: p.savedAt,
       })),
       conversations: recents.map((r) => ({
@@ -78,6 +90,22 @@ export function useMemorySync({
         does: directStep({ id: "learned", name: p.name, args: p.args }),
         learned: p.seen >= CONFIRMATIONS,
         ts: p.at,
+      })),
+      // Phone only: "which Priya" answers (memory/contactChoices.ts), offered "as before".
+      choices: listContactChoices().map((c) => ({
+        id: c.key,
+        said: c.key,
+        name: c.name,
+        ts: c.at,
+      })),
+      // Phone only: the approval ledger (memory/approvals.ts), a record JARVIS never acts on.
+      approvals: usualApprovals().map((a) => ({
+        id: a.id,
+        label: a.label,
+        yes: a.yes,
+        no: a.no,
+        streak: a.streak,
+        ts: a.last,
       })),
       now: Date.now(),
     });
@@ -228,6 +256,10 @@ export function useMemorySync({
         if (hit) res = removePlaybook(hit.name);
       } else if (kind === "phrasing") {
         forgetPhrasing(id);
+      } else if (kind === "contactChoice") {
+        forgetContactChoice(id);
+      } else if (kind === "approval") {
+        forgetApproval(id);
       } else if (kind === "conversation") {
         const turns = await memoryRef.current.loadRecent(id);
         await memoryRef.current.deleteRecent(id);

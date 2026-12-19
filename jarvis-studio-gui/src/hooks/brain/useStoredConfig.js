@@ -149,6 +149,7 @@ export function useStoredConfig(pushWarning) {
         if (WA_MODES.has(cfg.wa_mode)) next.waMode = cfg.wa_mode;
         if (typeof cfg.wa_allowed === "string") next.waAllowed = cfg.wa_allowed.slice(0, 1_000);
         if (typeof cfg.telegram_on === "boolean") next.telegramOn = cfg.telegram_on;
+        if (typeof cfg.bg_answer === "boolean") next.bgAnswer = cfg.bg_answer;
         if (typeof cfg.telegram_allowed === "string")
           next.telegramAllowed = cfg.telegram_allowed.slice(0, 1_000);
         if (typeof cfg.wake_word === "boolean") next.wakeWord = cfg.wake_word;
@@ -156,6 +157,7 @@ export function useStoredConfig(pushWarning) {
         if (typeof cfg.tts_voice === "string") next.ttsVoice = cfg.tts_voice.slice(0, 200);
         if (SPEECH_LANGUAGES.includes(cfg.speech_languages))
           next.speechLanguages = cfg.speech_languages;
+        if (typeof cfg.hands_free === "boolean") next.handsFree = cfg.hands_free;
         if (typeof cfg.auto_switch_models === "boolean")
           next.autoSwitchModels = cfg.auto_switch_models;
         saveStored(next);
